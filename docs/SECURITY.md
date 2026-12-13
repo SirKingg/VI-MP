@@ -136,6 +136,12 @@ tell you) or `off`. An update:
 
 It never runs anything from the download other than the new `vimp.exe` it just installed and checked.
 
+A `vimp.exe` built by a fork with the opt-in **test channel** (`docs/UPDATES.md`, "Test channel") also has, built in,
+that fork's repository and an Ed25519 public key. Only a player who sets `update_channel=test` uses it; its releases
+come from that repository only, and step 3 additionally requires `SHA256SUMS.txt.sig`, a valid signature of the
+release's tag and `SHA256SUMS.txt` by that key (signed offline by the fork's owner), or nothing is installed. Official
+builds have no test channel.
+
 6. after the files are in place, writes or refreshes `client.sha256` beside `vimp.exe` from the installed copies
    (`cli/src/client_digest.rs`, `cli/src/update.rs`). If that step fails, the update rolls back like any other
    install error.

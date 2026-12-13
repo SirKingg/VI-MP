@@ -780,6 +780,7 @@ fn check_setting(key: &str, value: &str) -> Result<Option<String>, String> {
         "auto_update" => one_of(&["notify", "off"]),
         // stable is the default: no key.
         "update_channel" if v == "stable" => Ok(None),
+        "update_channel" if v == "test" && crate::update::test_channel().is_some() => Ok(Some("test".into())),
         "update_channel" => one_of(&["beta"]),
         _ => Err(format!("unknown setting {key}")),
     }

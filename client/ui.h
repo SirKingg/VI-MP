@@ -350,6 +350,9 @@ chatcmd::ServerChat serverChat() {
 
 // ---- join / load screen (FiveM-style, full screen) ---------------------------------------------------
 uint64_t g_joinHideAfter = 0;
+// The world was up once in this connection: a fade or loading screen after that (our death, the game's respawn)
+// is the game's own, not a new join, so the full-screen join screen does not come back over it.
+bool g_worldEntered = false;
 
 bool worldReady(Ped me, bool meValid) {
     return meValid && !DLC::GET_IS_LOADING_SCREEN_ACTIVE() && CAM::IS_SCREEN_FADED_IN();
@@ -360,6 +363,7 @@ bool joinScreenOpen(Ped me, bool meValid, uint64_t now) {
     if (!g_refused.empty()) return true;
     if (g_myId < 0 && !g_lost.dropped) {
         g_joinHideAfter = 0;
+        g_worldEntered = false;
         return true;
     }
     if (g_myId >= 0) {
@@ -368,10 +372,15 @@ bool joinScreenOpen(Ped me, bool meValid, uint64_t now) {
             return true;
         }
         if (!worldReady(me, meValid)) {
+            if (g_worldEntered) return false;
             g_joinHideAfter = 0;
             return true;
         }
         if (!g_joinHideAfter) g_joinHideAfter = now + 800;
+        if (now >= g_joinHideAfter && !g_worldEntered) {
+            g_worldEntered = true;
+            logf("hud: in the world: later fades and loading screens are left to the game (no join screen)");
+        }
         return now < g_joinHideAfter;
     }
     return false;
@@ -547,7 +556,8 @@ void playerList(const std::vector<Row>& rows, bool meValid) {
 }
 
 // ---- text chat ------------------------------------------------------------------------------------------
-// Enter opens the entry line (T was next to the game's phone key; chat_key= picks another), Enter sends, Esc
+// T opens the entry line (chat_key= picks another: Enter as before 0.2.9-test, a letter, a digit, F1-F24; the game
+// does not see T while disable_phone keeps phone_key=T from it), Enter sends, Esc
 // closes. While it is open, and until the key that closed it is let go, the game gets no keyboard. Lines go to
 // the server as a KIND_CHAT blob; what comes back (ours too) is shown by onChat. See docs/PROTOCOL.md.
 // The entry line is a text field (chatedit.h): Left/Right, Home/End, Ctrl for words, Shift to select, Ctrl+A,
@@ -572,7 +582,8 @@ std::string g_tabBase;                 // Tab pressed again: the next command th
 int g_tabNext = -1;
 std::atomic<bool> g_copyPickAsk{false};  // Ctrl+C on a picked line: copied by the frame (it owns the lines)
 wchar_t g_dead = 0;                    // a dead key (´ ¨ ` ^ ~) waiting for its letter
-int g_chatKey = VK_RETURN;             // chat_key=Enter (Enter, a letter, a digit or F1-F24)
+int g_chatKey = 'T';                   // chat_key=T (Enter, a letter, a digit or F1-F24)
+DWORD g_chatOpenKey = 0;               // the letter/digit that opened it, still held: its repeats type nothing
 DWORD g_chatClosingKey = 0;            // the key that sent or closed it, still held: the game must not get it
 int g_chatHoldFrames = 0;              // and a few frames after it is let go
 bool g_chatOn = true;                  // chat=0: no chat at all (the settings menu turns it on and off)
@@ -718,6 +729,7 @@ void onKey(DWORD key, WORD, BYTE scan, BOOL, BOOL, BOOL wasDown, BOOL isUp) {
     }
     if (isUp) {
         if (g_chatClosingKey && key == g_chatClosingKey) { g_chatClosingKey = 0; g_chatHoldFrames = 6; }
+        if (g_chatOpenKey && key == g_chatOpenKey) g_chatOpenKey = 0;
         return;
     }
     if (!chatOn() || g_menuOpen) return;
@@ -733,11 +745,13 @@ void onKey(DWORD key, WORD, BYTE scan, BOOL, BOOL, BOOL wasDown, BOOL isUp) {
             g_chatPick = -1;
             g_lastEdit = nowMs();
             g_dead = 0;
+            g_chatOpenKey = key == VK_RETURN ? 0 : key;
             blockGameInput(VH_BLOCK_KEYBOARD);  // from this frame on, not the next draw
         }
         return;
     }
     std::lock_guard<std::mutex> lk(g_editMu);
+    if (g_chatOpenKey && key == g_chatOpenKey && wasDown) return;  // the T that opened it, repeating
     if (key == VK_RETURN) {
         if (!wasDown) {  // a held Enter repeating would send the line and open the chat again
             if (!g_line.text.empty()) {
@@ -849,7 +863,7 @@ void onKey(DWORD key, WORD, BYTE scan, BOOL, BOOL, BOOL wasDown, BOOL isUp) {
 
 void chatLoad() {
     g_chatOn = iniString("chat", "1") != "0";
-    std::string k = iniString("chat_key", "Enter");
+    std::string k = iniString("chat_key", "T");
     std::string lower;
     for (char c : k) lower += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     if (lower == "enter" || lower == "return") g_chatKey = VK_RETURN;

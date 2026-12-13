@@ -294,9 +294,14 @@
     const text = (k, label, hint, browse) => `<div class="row"><label for="s-${k}">${label}</label>
       <label class="field"><input id="s-${k}" value="${esc(v[k])}" spellcheck="false"></label>${browse ? `<div class="btn2" data-browse="${k}">Browse</div>` : '<span></span>'}
       ${hint ? `<div class="hint">${hint}</div>` : ''}</div>`;
-    const pick = (k, label, hint) => `<div class="row"><label for="s-${k}">${label}</label>
-      <select id="s-${k}">${OPTS[k].map(([val, l]) => `<option value="${val}" ${(v[k] || ({ skip_intro: 'on', auto_update: 'auto', update_channel: 'stable' }[k] || '')) === val ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select><span></span>
+    const pick = (k, label, hint) => {
+      const cur = v[k] || ({ skip_intro: 'on', auto_update: 'auto', update_channel: 'stable' }[k] || '');
+      // A value this page has no row for (update_channel=test in a build with a test channel) stays as it is.
+      const extra = k === 'update_channel' && cur === 'test' ? [['test', 'Test (signed test channel)']] : [];
+      return `<div class="row"><label for="s-${k}">${label}</label>
+      <select id="s-${k}">${[...OPTS[k], ...extra].map(([val, l]) => `<option value="${val}" ${cur === val ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select><span></span>
       ${hint ? `<div class="hint">${hint}</div>` : ''}</div>`;
+    };
     $('#settings').innerHTML = `<h1>Settings</h1>
       <div class="row"><label>Quick setup</label><span class="note">Build, game folder, game and name, one step at a time, with a check on each.</span><div class="btn2" id="s-setup">Run quick setup</div></div>
       <h2>Profile</h2>${text('name', 'Name', 'Shown over your head and in the player list.')}
@@ -764,7 +769,7 @@
       : u.status === 'installing' || u.status === 'restarting' ? `<a class="upd">${u.status === 'installing' ? 'Installing...' : 'Restarting...'}</a>`
       : u.status === 'checking' ? '<a class="upd">Checking...</a>' : u.status === 'dev' ? '<a class="upd">Dev build</a>' : '<a class="upd" id="upd-check">Check for updates</a>';
     const chip = u.pin ? ' <em class="beta pin" title="The version you picked: it stays until you pick Stable or Staging">Pinned</em>'
-      : u.channel === 'beta' ? ' <em class="beta">Beta</em>' : '';
+      : u.channel === 'beta' ? ' <em class="beta">Beta</em>' : u.channel === 'test' ? ' <em class="beta">Test</em>' : '';
     return `<span>VI:MP <a class="ver" data-veropen title="Version to play"><b>v${esc(u.current)}</b></a>${chip} · ${link}</span>`;
   }
 

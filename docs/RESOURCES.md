@@ -28,6 +28,7 @@ to do without one.
 | `vimp-speedometer` | A speedometer for whoever drives, bottom right: the speed, a rev counter with shift lights and the gear (worked out from the speed and the car's top speed, like an automatic: GTA VI has no natives for either), and the engine's and body's health. `config.lua`: units, place, size, colour, passengers. A page (NUI): not in exclusive fullscreen |
 | `mysql-async` | Not ensured: only there so that `@mysql-async/lib/MySQL.lua` is found. The same as `oxmysql` |
 | `spawnmanager` | FiveM's exports (`addSpawnPoint`, `spawnPlayer`, `setAutoSpawn`...) for gamemodes that call them. It does nothing until a script uses it; a spawn point's model is not applied |
+| `vimp-clock` | Experimental, not ensured by default: the server sends a shared time to script-enabled clients every five seconds. `set vimp_clock_day_minutes 48` sets a full in-game day to 48 real minutes (allowed: 1–1440); add `ensure vimp-clock` to enable it. The time is derived from the server's Unix clock, not the server's local time zone. Clients without server scripts keep their local time. `/time` changes only the local game and is overwritten by the next update. Stop the resource to restore independent clocks. The clock native and time progression still need validation in the game. |
 
 `playerblips`, `hardcap`, `sessionmanager` and `spawnmanager` are adapted from vimp (gecko-vimp), GPL-3.0-or-later
 (`THIRD_PARTY.md`). Its other resources are not included: `chat` and `playernames` are part of VI:MP itself;

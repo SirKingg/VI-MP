@@ -74,6 +74,11 @@ inline bool hermite(const float p0[3], const float v0[3], const float p1[3], con
 // spin the angle follows the same Hermite curve as the position, and runs on at its rate past the newest pose.
 
 constexpr float kTwoPi = 6.2831853f;
+// Compare rotations in radians, taking the short way around the circle.
+inline bool rotationOff(float actual, float wanted, float limit) {
+    return std::fabs(std::remainder(actual - wanted, kTwoPi)) > limit;
+}
+
 // A sent rate farther off the straight way's than this (rad/s) plus the straight way's own is not trusted.
 constexpr float kSpinSlackRs = 1.5f;
 // An angle that moved more than this (rad) between two poses was put there (a reset, a car flipped back): straight.

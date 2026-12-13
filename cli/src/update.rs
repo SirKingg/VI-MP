@@ -29,15 +29,47 @@ pub const REPO_MOVED: &str = "VI-MP/VI-MP";
 /// sends both old names here). Trusted as REPO and REPO_MOVED are, so no version that has it stops updating.
 pub const REPO_FINAL: &str = "VI-MP/vimp";
 
+pub use crate::testsig::{verify_signature, SIG};
+
+// ---- the test channel (opt-in, docs/UPDATES.md "Test channel") ------------------------------------------
+//
+// Only in a vimp.exe built with VIMP_TEST_REPO=<owner/repo> and VIMP_TEST_PUBKEY=<64 hex> set: official builds
+// have neither, so for them "test" is not a channel. Its releases come from that one repo only (never from
+// config.ini), and a release is installed only if its SHA256SUMS.txt carries a valid Ed25519 signature
+// (SHA256SUMS.txt.sig) by the key built in, on top of the usual SHA-256 checks.
+
+/// The repo of the test channel and its public key, when this vimp.exe was built with them (both valid).
+pub fn test_channel() -> Option<(&'static str, [u8; 32])> {
+    test_channel_of(option_env!("VIMP_TEST_REPO"), option_env!("VIMP_TEST_PUBKEY"))
+}
+
+pub fn test_channel_of(repo: Option<&'static str>, key: Option<&str>) -> Option<(&'static str, [u8; 32])> {
+    let repo = repo?.trim();
+    let (owner, name) = repo.split_once('/')?;
+    let part_ok = |p: &str| {
+        !p.is_empty() && !p.starts_with('.') && p.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c))
+    };
+    if !part_ok(owner) || !part_ok(name) || name.contains("..") {
+        return None;
+    }
+    Some((repo, crate::testsig::public_key(key?)?))
+}
+
 /// The version of this vimp.exe. VIMP_FAKE_VERSION pretends another one (to test updates).
 pub fn current() -> String {
     std::env::var("VIMP_FAKE_VERSION").ok().filter(|v| !v.trim().is_empty()).unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_string())
 }
 
-/// What `update_channel` says: "stable" or "beta".
+/// What `update_channel` says: "stable", "beta", or "test" (only in a build with a test channel, see
+/// `test_channel`; elsewhere it is stable).
 pub fn channel(value: Option<String>) -> &'static str {
+    channel_of(value, test_channel().is_some())
+}
+
+pub fn channel_of(value: Option<String>, has_test: bool) -> &'static str {
     match value.unwrap_or_default().trim().to_ascii_lowercase().as_str() {
         "beta" | "staging" | "pre" | "prerelease" | "develop" => "beta",
+        "test" if has_test => "test",
         _ => "stable",
     }
 }
@@ -300,6 +332,10 @@ pub struct Release {
     pub sha256: Option<String>,
     /// The release's SHA256SUMS.txt (tools/package-release.ps1), when it has one.
     pub sums_url: Option<String>,
+    /// Its SHA256SUMS.txt.sig, when it has one (needed in the test channel).
+    pub sig_url: Option<String>,
+    /// From the test channel's repo: downloaded only from there, and only with a valid signature.
+    pub test: bool,
     /// A GitHub pre-release (the beta channel's).
     pub prerelease: bool,
     /// When it came out (YYYY-MM-DD), "" when GitHub did not say.
@@ -321,7 +357,7 @@ pub fn release_from(json: &str, channel: &str) -> Result<Release, String> {
     let mut first_err = None;
     let mut best: Option<Release> = None;
     for r in list {
-        if channel != "beta" && r.truthy("prerelease") {
+        if channel == "stable" && r.truthy("prerelease") {
             continue;
         }
         match release_of(r) {
@@ -362,6 +398,11 @@ fn release_of(j: &Json) -> Result<Release, String> {
         .find(|a| a.str("name").is_some_and(|n| n.eq_ignore_ascii_case(SUMS)))
         .and_then(|a| a.str("browser_download_url"))
         .map(str::to_string);
+    let sig_url = assets
+        .iter()
+        .find(|a| a.str("name").is_some_and(|n| n.eq_ignore_ascii_case(SIG)))
+        .and_then(|a| a.str("browser_download_url"))
+        .map(str::to_string);
     Ok(Release {
         page: j.str("html_url").unwrap_or_default().to_string(),
         notes: j.str("body").unwrap_or_default().to_string(),
@@ -370,6 +411,8 @@ fn release_of(j: &Json) -> Result<Release, String> {
         size: zip.num("size").unwrap_or(0.0) as u64,
         sha256,
         sums_url,
+        sig_url,
+        test: false,
         prerelease: j.truthy("prerelease"),
         date: j.str("published_at").map(|d| d.chars().take(10).collect()).unwrap_or_default(),
         tag,
@@ -398,10 +441,21 @@ pub fn trusted_url(url: &str, test: bool) -> bool {
     if url.contains("..") || url.contains('@') {
         return false;
     }
-    [REPO, REPO_MOVED, REPO_FINAL].iter().any(|repo| {
-        let prefix = format!("https://github.com/{repo}/releases/download/");
-        url.len() > prefix.len() && url[..prefix.len()].eq_ignore_ascii_case(&prefix)
-    })
+    [REPO, REPO_MOVED, REPO_FINAL].iter().any(|repo| under_releases(url, repo))
+}
+
+/// Whether `url` is HTTPS under `repo`'s release files on github.com (any case, no `..` or `@`).
+fn under_releases(url: &str, repo: &str) -> bool {
+    if url.contains("..") || url.contains('@') {
+        return false;
+    }
+    let prefix = format!("https://github.com/{repo}/releases/download/");
+    url.len() > prefix.len() && url.is_char_boundary(prefix.len()) && url[..prefix.len()].eq_ignore_ascii_case(&prefix)
+}
+
+/// Whether a test-channel release file may be downloaded from `url`: only from that channel's own repo.
+pub fn trusted_test_url(url: &str, repo: &str, test: bool) -> bool {
+    test || under_releases(url, repo)
 }
 
 /// The SHA-256 for `asset` in a SHA256SUMS.txt (`<hex>  <name>`, or `<hex> *<name>`), lowercase.
@@ -443,6 +497,10 @@ pub fn verify(have: &str, want: &str, asset: &str) -> Result<(), String> {
 fn api_url(channel: &str) -> String {
     std::env::var("VIMP_UPDATE_URL").ok().filter(|u| !u.trim().is_empty()).unwrap_or_else(|| match channel {
         "beta" => format!("https://api.github.com/repos/{REPO}/releases?per_page=30"),
+        "test" => match test_channel() {
+            Some((repo, _)) => format!("https://api.github.com/repos/{repo}/releases?per_page=30"),
+            None => format!("https://api.github.com/repos/{REPO}/releases/latest"),
+        },
         _ => format!("https://api.github.com/repos/{REPO}/releases/latest"),
     })
 }
@@ -493,6 +551,15 @@ fn api_get(url: &str, none: &str) -> Result<String, String> {
 
 /// Asks GitHub for the latest release of a channel (10 s at most).
 pub fn latest(channel: &str) -> Result<Release, String> {
+    if channel == "test" {
+        let Some((repo, _)) = test_channel() else {
+            return Err("this vimp.exe has no test channel (`vimp config update_channel stable`)".into());
+        };
+        let body = api_get(&api_url(channel), &format!("{repo} has no test release yet"))?;
+        let mut rel = release_from(&body, channel)?;
+        rel.test = true;
+        return Ok(rel);
+    }
     // /releases/latest skips pre-releases: 404 there can mean "only betas so far".
     let body = api_get(&api_url(channel), &format!("{REPO} has no {channel} release yet"))?;
     release_from(&body, channel)
@@ -588,29 +655,64 @@ fn work_dir(tag: &str) -> PathBuf {
     std::env::temp_dir().join("vimp-update").join(tag)
 }
 
-/// The release's SHA256SUMS.txt, if it has one (1 MB at most).
-fn fetch_sums(rel: &Release) -> Result<Option<String>, String> {
-    let Some(url) = &rel.sums_url else { return Ok(None) };
-    if !trusted_url(url, test_mode()) {
-        return Err(format!("{SUMS} is not on {REPO}'s releases ({url}): not installed"));
-    }
+/// A small release file (`max` bytes at most), from a trusted address only.
+fn fetch_small(url: &str, max: u32, what: &str) -> Result<Vec<u8>, String> {
     let out = curl(url)
-        .args(["--max-time", "30", "--max-filesize", "1048576"])
+        .args(["--max-time", "30", "--max-filesize"])
+        .arg(max.to_string())
         .output()
         .map_err(|e| format!("cannot run curl.exe: {e}"))?;
     if !out.status.success() {
-        return Err(format!("cannot download {SUMS}: {}", String::from_utf8_lossy(&out.stderr).trim()));
+        return Err(format!("cannot download {what}: {}", String::from_utf8_lossy(&out.stderr).trim()));
     }
-    Ok(Some(String::from_utf8_lossy(&out.stdout).into_owned()))
+    Ok(out.stdout)
+}
+
+/// Whether `url` may be downloaded for `rel`: its own source only.
+fn trusted_for(rel: &Release, url: &str) -> Result<(), String> {
+    if rel.test {
+        let Some((repo, _)) = test_channel() else { return Err("this vimp.exe has no test channel: not installed".into()) };
+        if trusted_test_url(url, repo, test_mode()) {
+            return Ok(());
+        }
+        return Err(format!("{url} is not on {repo}'s releases (the test channel): not installed"));
+    }
+    if trusted_url(url, test_mode()) {
+        Ok(())
+    } else {
+        Err(format!("{url} is not on {REPO}'s releases: not installed"))
+    }
+}
+
+/// The release's SHA256SUMS.txt, if it has one (1 MB at most). A test-channel release must have it and its
+/// signature (SHA256SUMS.txt.sig) by the key built in: without both, nothing is installed.
+fn fetch_sums(rel: &Release) -> Result<Option<String>, String> {
+    let Some(url) = &rel.sums_url else {
+        if rel.test {
+            return Err(format!("{} has no {SUMS}, which the test channel needs: not installed", rel.tag));
+        }
+        return Ok(None);
+    };
+    trusted_for(rel, url)?;
+    let sums = fetch_small(url, 1_048_576, SUMS)?;
+    if rel.test {
+        let Some((_, key)) = test_channel() else { return Err("this vimp.exe has no test channel: not installed".into()) };
+        let Some(sig_url) = &rel.sig_url else {
+            return Err(format!("{} has no {SIG}, which the test channel needs: not installed", rel.tag));
+        };
+        trusted_for(rel, sig_url)?;
+        let sig = fetch_small(sig_url, 1024, SIG)?;
+        verify_signature(&key, &rel.tag, &sums, &String::from_utf8_lossy(&sig))?;
+    }
+    Ok(Some(String::from_utf8_lossy(&sums).into_owned()))
 }
 
 /// Downloads the release's zip; `progress(done, total)` while it comes. Refuses an address outside the repo's
 /// releases, then checks size and SHA-256 (`expected_sha256`): a file that does not match is deleted.
 pub fn download(rel: &Release, mut progress: impl FnMut(u64, u64)) -> Result<PathBuf, String> {
-    if !trusted_url(&rel.url, test_mode()) {
-        return Err(format!("{} is not on {REPO}'s releases ({}): not installed", rel.asset, rel.url));
-    }
+    trusted_for(rel, &rel.url).map_err(|e| format!("{}: {e}", rel.asset))?;
     let sums = fetch_sums(rel)?;
+    // In the test channel only the signed list counts: GitHub's digest must agree with it, and is not enough alone.
     let want = expected_sha256(rel.sha256.as_deref(), sums.as_deref(), &rel.asset)?;
     let dir = work_dir(&rel.tag);
     let _ = std::fs::remove_dir_all(&dir);
@@ -1243,6 +1345,55 @@ mod tests {
         assert_eq!(sha256_file(&d.join("f.bin")).unwrap(), hex(b"abc"));
         assert!(sha256_file(&d.join("missing")).is_err());
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn test_channel_is_opt_in_and_pinned_to_its_repo() {
+        let key = Some("8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c");
+        assert_eq!(test_channel_of(None, key), None, "an official build has no test channel");
+        assert_eq!(test_channel_of(Some(""), Some("")), None, "empty repository variables in CI");
+        assert_eq!(test_channel_of(Some("SirKingg/VI-MP"), None), None, "no key, no channel");
+        assert_eq!(test_channel_of(Some("SirKingg/VI-MP"), Some("00")), None);
+        for bad in ["SirKingg", "a/b/c", "../x", "x/..", "a b/c", "x/.git"] {
+            assert_eq!(test_channel_of(Some(bad), key), None, "{bad}");
+        }
+        let (repo, _) = test_channel_of(Some(" SirKingg/VI-MP "), key).unwrap();
+        assert_eq!(repo, "SirKingg/VI-MP");
+
+        assert_eq!(channel_of(Some("test".into()), true), "test");
+        assert_eq!(channel_of(Some(" Test ".into()), true), "test");
+        assert_eq!(channel_of(Some("test".into()), false), "stable", "a build without it stays on stable");
+        assert_eq!(channel_of(Some("beta".into()), true), "beta");
+
+        let ok = "https://github.com/SirKingg/VI-MP/releases/download/v0.2.9-test.1/SHA256SUMS.txt.sig";
+        assert!(trusted_test_url(ok, "SirKingg/VI-MP", false));
+        assert!(!trusted_url(ok, false), "the official channel never trusts the fork");
+        let official = "https://github.com/bcortezf/VI-MP/releases/download/v0.2.9/x.zip";
+        assert!(!trusted_test_url(official, "SirKingg/VI-MP", false), "the test channel trusts its repo only");
+        for bad in [
+            "http://github.com/SirKingg/VI-MP/releases/download/v1/x.zip",
+            "https://github.com/SirKingg/VI-MP-evil/releases/download/v1/x.zip",
+            "https://github.com/SirKingg/VI-MP/releases/download/../../evil/x.zip",
+            "https://github.com/SirKingg/VI-MP/releases/download/",
+            "https://evil@github.com/SirKingg/VI-MP/releases/download/v1/x.zip",
+        ] {
+            assert!(!trusted_test_url(bad, "SirKingg/VI-MP", false), "{bad}");
+        }
+    }
+
+    #[test]
+    fn test_releases_list_their_signature() {
+        let list = r#"[
+          {"tag_name":"v0.2.9-test.2","prerelease":true,"draft":true,"assets":[{"name":"VI-MP-v0.2.9-test.2-windows-x64.zip","size":1,"browser_download_url":"https://x/2.zip"}]},
+          {"tag_name":"v0.2.9-test.1","prerelease":true,"assets":[
+            {"name":"VI-MP-v0.2.9-test.1-windows-x64.zip","size":1,"browser_download_url":"https://x/1.zip"},
+            {"name":"SHA256SUMS.txt","size":1,"browser_download_url":"https://x/SHA256SUMS.txt"},
+            {"name":"SHA256SUMS.txt.sig","size":1,"browser_download_url":"https://x/SHA256SUMS.txt.sig"}]}]"#;
+        let r = release_from(list, "test").unwrap();
+        assert_eq!(r.tag, "v0.2.9-test.1", "a draft (not signed yet) is never taken");
+        assert_eq!(r.sig_url.as_deref(), Some("https://x/SHA256SUMS.txt.sig"));
+        assert!(!r.test, "only latest(\"test\") marks it");
+        assert!(release_from(list, "stable").is_err(), "stable never takes a pre-release");
     }
 
     #[test]

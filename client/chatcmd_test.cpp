@@ -28,6 +28,17 @@ int main() {
         check(!clock("24", h, m) && !clock("12:60", h, m) && !clock("x", h, m) && !clock("", h, m), "not a time");
     }
     {
+        const uint64_t models[] = {0x1234, 0x5678};
+        uint64_t model = 0;
+        check(carModel("", models, 2, model) && model == 1, "car without arguments is automatic");
+        check(carModel("2", models, 2, model) && model == 0x5678, "car selects a listed model");
+        check(carModel("0xABCDEF", models, 2, model) && model == 0xABCDEF, "car accepts a hexadecimal model");
+        check(!carModel("0", models, 2, model) && !carModel("3", models, 2, model) &&
+                  !carModel("1junk", models, 2, model) && !carModel("0x", models, 2, model) &&
+                  !carModel("0x1", models, 2, model) && !carModel("0x10000000000000000", models, 2, model),
+              "car rejects invalid, reserved and overflowing arguments");
+    }
+    {
         std::map<uint16_t, std::string> p;
         p[1] = "Ana";
         p[3] = "Anabel";

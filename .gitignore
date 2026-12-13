@@ -15,3 +15,8 @@ site/wrangler.toml
 # The server database a server.cfg run makes beside itself (server/src/db.rs)
 vimp.db
 vimp.db-*
+
+# Test-channel signing keys (tools/test-channel.ps1): never in the repo
+*.key
+*.seed
+*.dpapi

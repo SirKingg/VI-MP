@@ -170,9 +170,14 @@ traffic.
   |  N     |  hold to talk (or "Open microphone" in F2)                   |
   |  G     |  get in a car as a passenger                                 |
   |  F11   |  debug panel, once "Debug panel" is on in F2                 |
-  |  /car  |  a car in front of you, with you at the wheel (/car 1-4)     |
+  |  /car  |  a car in front of you (/car 1-16 or /car 0x<model key>)   |
   +--------+--------------------------------------------------------------+
 ```
+`/car 1-4` retains the original choices. Further models from
+[Kerosene's vehicle catalog](https://github.com/ACDevkit/Kerosene/blob/main/data/vehicles.txt)
+(GTA VI 1.0.2.1) are 5 Coquette D10, 6 Tempesta, 7 Gauntlet Hellfire, 8 Buffalo (2019),
+9 Buffalo (2007), 10 Bison 1800, 11 Lowline, 12 Stanier G2, 13 Granger 3600LX,
+14 Patriot (1992), 15 Sojourn, and 16 Granger. Availability still depends on the game build.
 
 Client settings live in `<larp>\mods\vimp.ini` (also in the window's Settings, which a running game picks up).
 Every option, with its default and what it does, is in [client/vimp.ini.example](client/vimp.ini.example).

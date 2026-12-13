@@ -76,7 +76,7 @@ struct Params {
     // lead: the copy's pace between walk, run and sprint, fitted to its player's speed (vimp.ini blend_gain). A copy's
     // walk and run are slower than a player's: in the 12-13 test of 0.2.9-beta.1 its own legs covered 56-73 % of its
     // player's way and slides the rest, so it never looked like walking or running. The move blend ratio (1 walk,
-    // 2 run, 3 sprint, any value between) rises while the copy's own speed (its velocity, slides left out) is under its
+    // 2 run, 3 sprint, any value between) rises while the copy's measured speed is under its
     // player's, and falls when over; it is held every frame, so no new order and no restarted stride. This much
     // blend a second per share of speed missing. 0: the sender's gait only, as before.
     float blendGain = 0.0f;
@@ -261,7 +261,7 @@ inline Step step(Mode mode, const Params& k, State& s, const Target& t, const fl
     if (mode == LEAD && k.blendGain > 0) {
         if (moving && speed > 0.5f) {
             float dt = prevStep && now > prevStep ? std::fmin(static_cast<float>(now - prevStep) / 1000.0f, 0.1f) : 0.0f;
-            float own = std::sqrt(curVel[0] * curVel[0] + curVel[1] * curVel[1]);
+            float own = s.ownSpeed;
             // Its own speed against its player's, and a little more while it is behind.
             float miss = (speed - own) / speed + 0.25f * o.behind / std::fmax(speed, 1.0f);
             s.blendAdj += k.blendGain * miss * dt;

@@ -48,6 +48,9 @@ Write-Crlf "$root\client\vimp.ini.example" "$dir\vimp.ini.example"
 Write-Crlf "$root\packaging\README-RELEASE.txt" "$dir\README-RELEASE.txt" @{ '@VERSION@' = $Version }
 Write-Crlf "$root\LICENSE" "$dir\LICENSE"
 Write-Crlf "$root\THIRD_PARTY.md" "$dir\THIRD_PARTY.md"
+if ($env:VIMP_TEST_REPO) {
+  Write-Crlf "$root\packaging\Start-test-channel.ps1" "$dir\Start-test-channel.ps1"
+}
 
 # Licences of what is inside
 Write-Crlf "$ViceHook\LICENSE" "$dir\licenses\LICENSE-ViceHook.txt"

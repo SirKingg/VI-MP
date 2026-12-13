@@ -1285,6 +1285,38 @@ mod tests {
         d
     }
 
+    #[test]
+    fn example_clock_broadcasts_and_validates_time() {
+        let lua = Lua::new();
+        lua.load(
+            r#"
+            t = 0
+            os.time = function() return t end
+            GetConvarInt = function() return 48 end
+            CreateThread = function(f) thread = coroutine.create(f) end
+            Wait = function() coroutine.yield() end
+            TriggerClientEvent = function(name, target, h, m, s)
+                assert(name == 'vimp-clock:time' and target == -1)
+                broadcast = { h, m, s }
+            end
+            "#,
+        ).exec().unwrap();
+        lua.load(include_str!("../../testdata/example/resources/vimp-clock/server.lua")).exec().unwrap();
+        assert!(lua.load("coroutine.resume(thread); return broadcast[1] == 0 and broadcast[2] == 0 and broadcast[3] == 0").eval::<bool>().unwrap());
+        assert!(lua.load("t = 1440; coroutine.resume(thread); return broadcast[1] == 12 and broadcast[2] == 0 and broadcast[3] == 0").eval::<bool>().unwrap());
+        assert!(lua.load("t = 2880; coroutine.resume(thread); return broadcast[1] == 0 and broadcast[2] == 0 and broadcast[3] == 0").eval::<bool>().unwrap());
+
+        lua.load(
+            r#"
+            RegisterNetEvent = function(name, f) assert(name == 'vimp-clock:time'); handler = f end
+            SetClockTime = function(h, m, s, p) applied = { h, m, s, p } end
+            "#,
+        ).exec().unwrap();
+        lua.load(include_str!("../../testdata/example/resources/vimp-clock/client.lua")).exec().unwrap();
+        assert!(lua.load("handler(12, 34, 56); return applied[1] == 12 and applied[2] == 34 and applied[3] == 56 and applied[4] == false").eval::<bool>().unwrap());
+        assert!(lua.load("applied = nil; handler(24, 0, 0); handler(1, -1, 0); handler('x', 0, 0); return applied == nil").eval::<bool>().unwrap());
+    }
+
     /// The oxmysql resource that comes with the server, copied into `root`.
     fn oxmysql(root: &std::path::Path) -> Resource {
         let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../testdata/example/resources/oxmysql");

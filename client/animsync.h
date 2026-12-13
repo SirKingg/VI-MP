@@ -306,7 +306,7 @@ bool boardRemote(uint16_t id, Remote& rm, uint64_t now) {
 }
 
 // What we are getting into, for our MOTION node: (vehicle net, seat), or false.
-bool ourEntering(Ped me, uint16_t& net, int8_t& seat) {
+bool ourEntering(Ped me, uint16_t& net, int8_t& seat, uint64_t now) {
     static bool broken = false;
     if (broken) return false;
     Vehicle v;
@@ -317,6 +317,7 @@ bool ourEntering(Ped me, uint16_t& net, int8_t& seat) {
         return false;
     }
     if (!v.valid() || s < -1 || s > 14) return false;
+    s = anim::entrySeat(s, passenger::requestedSeat(v, now));
     net = netOfVehicle(v);
     seat = static_cast<int8_t>(s);
     return net != 0;
@@ -353,7 +354,7 @@ uint8_t ourMotion(Ped me, uint8_t flags, float vz, uint64_t now, bool& jumped) {
     if (!inVeh) {
         uint16_t net = 0;
         int8_t seat = 0;
-        if (ourEntering(me, net, seat)) {
+        if (ourEntering(me, net, seat, now)) {
             m.bits |= anim::MB_ENTERING;
             m.enterNet = net;
             m.enterSeat = seat;
@@ -852,6 +853,15 @@ bool jackGuard(Ped me, uint64_t now) {
         g_jack = JackTry{};
         return false;
     }
+    const int wanted = passenger::requestedSeat(v, now);
+    if (wanted >= 0 && seat != wanted) {
+        static uint64_t lastPassengerNote = 0;
+        if (now - lastPassengerNote >= 1000) {
+            lastPassengerNote = now;
+            logf("passenger: animation targets seat %d of vehicle %u, but G requested %d: no driver jack", seat, netOfVehicle(v), wanted);
+        }
+        seat = anim::entrySeat(seat, wanted);
+    }
     bool jackRefusedNow = g_jackRefused.veh == v && g_jackRefused.seat == seat && now < g_jackRefused.until;
     if (jackRefusedNow && g_jack.veh == v && g_jack.seat == seat && g_jack.at < g_jackRefused.until - 5000)
         g_jack = JackTry{};  // our jack of this seat was refused after it: the old way now
@@ -868,7 +878,7 @@ bool jackGuard(Ped me, uint64_t now) {
     // g_jackRefused and we go on below, the old way, on the next try.
     uint16_t jnet = netOfVehicle(v);
     bool refusedHere = g_jackRefused.veh == v && g_jackRefused.seat == seat && now < g_jackRefused.until;
-    if (g_cfg.jackSync && g_srvVehicles && jnet && !refusedHere) {
+    if (g_cfg.jackSync && g_srvVehicles && jnet && !refusedHere && wanted < 0) {
         g_seatAsk = SeatAsk{jnet, static_cast<int8_t>(seat), now, false, 0, true};
         g_jackHold = JackHold{jnet, static_cast<int8_t>(seat), who, now + 6000};
         std::vector<uint8_t> body{static_cast<uint8_t>(jnet & 0xFF), static_cast<uint8_t>(jnet >> 8),

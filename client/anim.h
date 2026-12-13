@@ -236,6 +236,11 @@ inline BoardOut boardStep(const BoardParams& k, BoardState& s, const BoardIn& in
 }
 
 // ---- seats ------------------------------------------------------------------------------------
+// An explicit passenger request must not become a request to take the wheel when the game's animation changes.
+inline int entrySeat(int observed, int passenger) {
+    return passenger >= 0 && passenger <= 14 ? passenger : observed;
+}
+
 // occupied[i] is seat i - 1 (index 0 the driver, -1): the first free one, from the driver on; -2 when none.
 inline int firstFreeSeat(const std::vector<bool>& occupied, int except = -2) {
     for (size_t i = 0; i < occupied.size(); ++i) {

@@ -88,6 +88,11 @@ int main(int argc, char** argv) {
 
     // Angles with their spin (a car's pitch, roll and heading).
     {
+        float lim = 2.0f / 57.29578f;
+        check(interp::rotationOff(0.0f, 0.11f, lim), "a 0.11 rad rotation error is not mistaken for a full turn");
+        check(!interp::rotationOff(3.13f, -3.13f, lim), "rotation across pi uses the short way");
+        check(interp::rotationOff(3.1f, -3.1f, lim), "a rotation across pi over two degrees is corrected");
+        check(!interp::rotationOff(0.0f, interp::kTwoPi, lim), "a complete turn is the same rotation");
         float rate = 0;
         float a = interp::hermiteAngle(0.0f, 1.0f, 0.1f, 1.0f, 0.1f, 0.5f, &rate);
         check(std::fabs(a - 0.05f) < 1e-5f && std::fabs(rate - 1.0f) < 1e-3f, "a steady turn: half way, at its rate");

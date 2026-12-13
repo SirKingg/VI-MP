@@ -207,6 +207,18 @@ void intervalTests() {
     t.clear();
     for (uint32_t i = 0; i < 20; ++i) t.push_back(0xFFFFFF00u + i * 50);  // the clock wraps
     CHECK(jitter::senderInterval(t.data(), t.size()) == 50);
+    t.clear();
+    for (uint32_t i = 0; i < 20; ++i) t.push_back(1000 + i * 200);
+    CHECK(jitter::senderInterval(t.data(), t.size()) == 200);  // 5 Hz NPCs
+    Params slow;
+    slow.minMs = 70;
+    slow.intervalMs = jitter::senderInterval(t.data(), t.size());
+    Lateness late;
+    for (int i = 0; i < 20; ++i) late.add(10, i * 200, slow.window);
+    CHECK(late.target(slow) == 220);
+    t.clear();
+    for (uint32_t i = 0; i < 20; ++i) t.push_back(1000 + i * 1000);
+    CHECK(jitter::senderInterval(t.data(), t.size()) == 1000);  // 1 Hz, subject to delay_max_ms
 }
 
 // jitter::Interval: the sender's pose interval from the gaps between its poses, and the delay it needs over a player's.

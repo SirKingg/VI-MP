@@ -35,6 +35,9 @@ env:
 
 jobs:
   release:
+    env:
+      VIMP_TEST_REPO: ${{ vars.VIMP_TEST_REPO }}
+      VIMP_TEST_PUBKEY: ${{ vars.VIMP_TEST_PUBKEY }}
     runs-on: windows-latest
     timeout-minutes: 60
     defaults:
@@ -49,6 +52,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $cargo = (Select-String -Path cli/Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
+          if ($env:VIMP_TEST_REPO) {
+            if ($env:VIMP_TEST_REPO -ne '${{ github.repository }}' -or $env:VIMP_TEST_PUBKEY -notmatch '^[0-9a-fA-F]{64}$') {
+              throw 'test channel must name this fork and have a valid public key before building'
+            }
+          }
           if ('${{ github.ref_type }}' -eq 'tag') {
             $tag = '${{ github.ref_name }}'
             $ver = $tag -replace '^v', ''
@@ -118,6 +126,10 @@ jobs:
         env:
           # Static C runtime (no VC++ redistributable), and no build-machine paths in the binaries.
           RUSTFLAGS: -C target-feature=+crt-static --remap-path-prefix=${{ github.workspace }}=vimp
+          # The opt-in signed test channel (docs/UPDATES.md): only a fork that sets both repository variables gets
+          # it; empty here (the official repo) means vimp.exe has no test channel.
+          VIMP_TEST_REPO: ${{ vars.VIMP_TEST_REPO }}
+          VIMP_TEST_PUBKEY: ${{ vars.VIMP_TEST_PUBKEY }}
         run: |
           cargo build --release --locked
           if ($LASTEXITCODE) { throw 'cargo build failed' }
@@ -203,6 +215,9 @@ jobs:
             $flags = @('--title', "VI:MP v$ver", '--notes-file', $notes)
             if ('${{ github.ref_type }}' -eq 'tag') { $flags += '--verify-tag' } else { $flags += @('--target', '${{ github.sha }}') }
             if ('${{ steps.ver.outputs.prerelease }}' -eq 'true') { $flags += @('--prerelease', '--latest=false') } else { $flags += '--latest' }
+            # A test-channel fork: a draft, which no updater sees, until its owner adds SHA256SUMS.txt.sig (signed
+            # offline with tools/test-channel.ps1) and publishes it.
+            if ('${{ vars.VIMP_TEST_REPO }}' -ne '') { $flags += '--draft' }
             gh release create $tag $zip $sumsFile @flags
           }
           if ($LASTEXITCODE) { throw 'publishing the release failed' }

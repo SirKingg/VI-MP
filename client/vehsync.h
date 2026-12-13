@@ -36,7 +36,7 @@ const GameFn kStateBool = {
     "vehicle variable read"};
 constexpr uint32_t kLightsVar = 0xC6A2C4F2, kHighBeamVar = 0xE3A0BAC9;
 
-constexpr uint64_t kGetPaintSlot = 0x5F92584040AFFA8Full;
+constexpr uint64_t kGetPaintSlot = 0x5F92584040AFFA8Bull;
 constexpr uint64_t kFitModItem = 0xF8D9720AB9633C40ull;
 constexpr uint64_t kRemoveModItem = 0xBAF45734DD937C4Eull;
 constexpr uint32_t kPaint1 = 0xFDB508CBu, kPaint2 = 0x96853611u;
@@ -104,7 +104,7 @@ bool on() {
     }
     g_paint = 0;
     if (!g_cfg.vehPaint) logf("veh paint: off: veh_paint=0");
-    else if (nativeExists(kGetPaintSlot) && nativeExists(kFitModItem)) {
+    else if (nativeExists(kGetPaintSlot) && nativeExists(kFitModItem) && nativeExists(kRemoveModItem)) {
         g_paint = 1;
         logf("veh paint: on (mod-slot natives found; Kerosene vehcustom path)");
     } else
@@ -223,12 +223,12 @@ bool applyPaint(Vehicle v, uint32_t pri, uint32_t sec) {
         if (pri) {
             const int64_t cur = paintSlot(v, kPaint1);
             if (cur > 0 && static_cast<uint32_t>(cur) != pri) vh::invoke<void>(kRemoveModItem, v, static_cast<uint64_t>(cur));
-            if (cur != static_cast<int64_t>(pri)) fitMod(v, pri);
+            if (cur != static_cast<int64_t>(pri) && !fitMod(v, pri)) return false;
         }
         if (sec) {
             const int64_t cur = paintSlot(v, kPaint2);
             if (cur > 0 && static_cast<uint32_t>(cur) != sec) vh::invoke<void>(kRemoveModItem, v, static_cast<uint64_t>(cur));
-            if (cur != static_cast<int64_t>(sec)) fitMod(v, sec);
+            if (cur != static_cast<int64_t>(sec) && !fitMod(v, sec)) return false;
         }
         return true;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
@@ -615,7 +615,11 @@ void copies(Ped me, uint64_t now) {
         const vehstate::State& st = k->second.st;
         if (g_paint == 1 && now - c.since >= 1500 && (st.paintPri || st.paintSec)) {
             uint32_t pri = 0, sec = 0;
-            if (!readPaint(c.v, pri, sec) || pri != st.paintPri || sec != st.paintSec) applyPaint(c.v, st.paintPri, st.paintSec);
+            if ((!readPaint(c.v, pri, sec) || pri != st.paintPri || sec != st.paintSec) &&
+                !applyPaint(c.v, st.paintPri, st.paintSec)) {
+                g_paint = 0;
+                logf("veh paint: off: applying mod items failed (guarded)");
+            }
         }
         if ((st.flags & vehstate::kSiren) && g_cfg.vehSiren && now - c.since >= 1500) applySiren(c.v);
         repairAndBreak(net, c, k->second.st, now);

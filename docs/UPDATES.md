@@ -97,3 +97,78 @@ vimp update
 asset with `name`, `size`, `digest` (`sha256:...`) and a `browser_download_url` (`file:///...` works, and so does
 any host: only while `VIMP_UPDATE_URL` is set). It may also list a `SHA256SUMS.txt` asset. Without a SHA-256 the
 update is refused, in a test too.
+
+A test-channel release (below) needs its signature in a test too: `VIMP_UPDATE_URL` only lifts the address check.
+
+## Test channel (a fork's signed builds, opt-in)
+
+A fork can hand its own builds to the players who ask for them, without touching Stable or Beta. Its
+`vimp.exe` is built with two repository variables (Settings > Secrets and variables > Actions > Variables):
+
+| Variable | Value |
+|---|---|
+| `VIMP_TEST_REPO` | the fork, `owner/repo` (public, so its releases can be downloaded) |
+| `VIMP_TEST_PUBKEY` | the Ed25519 public key, 64 hex digits (`tools\test-channel.ps1 pubkey`) |
+
+Both are compiled in (`option_env!`, `cli/src/update.rs`); if either is missing or invalid there is no test
+channel, as in official builds. With them:
+
+- `update_channel=test` (`vimp config update_channel test`, or Settings > Updates > Channel once it is set) asks
+  that fork's last 30 releases, pre-releases included, and takes the newest version. Nothing else changes for a
+  player who does not opt in: the official channels and their trusted addresses are the same.
+- Its files are only downloaded from `https://github.com/<VIMP_TEST_REPO>/releases/download/`, and a release is
+  installed only with `SHA256SUMS.txt` and `SHA256SUMS.txt.sig` beside the zip: the signature (128 hex digits) is
+  checked (`verify_strict`) over `"VI-MP test channel v1\n" + tag + "\n" + SHA256SUMS.txt`, then the zip's
+  SHA-256 must be the one in that list (and GitHub's digest must agree). No signature, a bad one, another tag's,
+  or a changed list: nothing is installed.
+- Versions for the SirKingg fork: `0.2.10-test.1`, `-test.2`... They exceed `0.2.9`, so a server whose minimum
+  client version is `0.2.9` accepts them without changing that policy. Protocol 2 is unchanged. A stable
+  `0.2.10` is newer than all of them; returning to official `0.2.9` uses the explicit Stable pick.
+
+### Keys
+
+On the owner's own machine, never in CI (the private key must not be a GitHub secret):
+
+```
+tools\test-channel.ps1 keygen -Key D:\keys\vimp-test-channel.dpapi
+tools\test-channel.ps1 pubkey -Key D:\keys\vimp-test-channel.dpapi   # -> VIMP_TEST_PUBKEY
+```
+
+The `.dpapi` key is encrypted by Windows DPAPI for the current Windows user and has no inherited file access
+(`icacls`). Signing decrypts it into a restricted temporary file beside the key, removed in a `finally` block.
+If the signing process is killed, inspect that directory for leftover `vimp-signing-*.key` files before sharing
+or backing it up. Other extensions retain the original plaintext seed format, with the same restricted ACL.
+DPAPI does not protect against a process running as the same Windows user. A `.dpapi` copy alone is not a
+portable recovery backup: losing the Windows profile can make it unreadable. Arrange an encrypted offline
+backup and its recovery procedure before relying on this channel long-term; never put the private key in CI,
+GitHub secrets, the fork or a release.
+
+### Releasing
+
+1. In the fork, set `version` in `cli/Cargo.toml` to `0.2.9-test.N` (`cargo update -w`), push `main` or `develop`.
+   With `VIMP_TEST_REPO` set, `release.yml` creates the release as a **draft**, which no updater sees.
+2. Download its `SHA256SUMS.txt`, check it lists the zip you expect, then sign it and add the signature:
+   ```
+   gh release download v0.2.9-test.N -R owner/repo -p SHA256SUMS.txt -D sign
+   tools\test-channel.ps1 sign -Key D:\keys\vimp-test-channel.key -Tag v0.2.9-test.N -Sums sign\SHA256SUMS.txt
+   gh release upload v0.2.9-test.N sign\SHA256SUMS.txt.sig -R owner/repo
+   gh release edit v0.2.9-test.N --draft=false --prerelease -R owner/repo
+   ```
+
+### Joining, leaving, revoking
+
+- **First install** is by hand: the auto-update of an official `vimp.exe` never fetches the fork. Verify the
+  fork's zip against the signed `SHA256SUMS.txt` and an independently obtained public key, then extract it into
+  a separate folder, not over the official installation. Run `Start-test-channel.ps1` from that folder only
+  when you opt in. It copies your existing launcher configuration into `config-test.ini` on first use, then
+  sets `update_channel=test` and `auto_update=auto` there, clears version pins and old client-binary overrides,
+  and starts the launcher with that private configuration. Other settings and the original configuration stay
+  intact. Use this script each time; launching the executable directly may use the official configuration.
+  `-UpdateOnly` performs the normal signed update without opening the window.
+- **Back to official**: `vimp update --to stable` installs the latest official release (older or not) and removes
+  `update_channel` (Stable); its `vimp.exe` has no test channel. The game client follows on the next Connect.
+- **Revoking**: a `vimp.exe` cannot revoke its own key. If the key leaks, stop publishing on the fork, tell the
+  testers to run `vimp update --to stable`, and hand out a build with a new key by hand. Deleting or drafting
+  releases on the fork stops new installs, since only published releases are seen.
+- Network compatibility depends on the protocol version, not on the package version: a test build can play on
+  a 0.2.9 server only if it keeps its protocol.

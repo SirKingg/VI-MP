@@ -33,6 +33,8 @@ int g_nativeCalls = 0;
 uint64_t g_pushed[16];
 int g_pushedN = 0;
 int g_blipsAdded = 0, g_blipsRemoved = 0;
+int g_clockSets = 0;
+bool g_clockInvalid = false;
 uint64_t g_lastRemoved = 0;
 }  // namespace
 
@@ -63,6 +65,13 @@ VH_API uint64_t* nativeCall() {
         g_lastRemoved = *at;
         *at = 0;
         ++g_blipsRemoved;
+    } else if (g_nativeId == 0x04D21127C5AD3A60ull) {  // SET_CLOCK_TIME
+        ++g_clockSets;
+        if (g_pushedN != 4 || g_pushed[0] > 23 || g_pushed[1] > 59 || g_pushed[2] > 59 || g_pushed[3] != 0)
+            g_clockInvalid = true;
+        if (g_pushedN == 4)
+            printf("clock set: %02llu:%02llu:%02llu\n", (unsigned long long)g_pushed[0],
+                   (unsigned long long)g_pushed[1], (unsigned long long)g_pushed[2]);
     }
     return g_cells;
 }
@@ -241,5 +250,9 @@ int main(int argc, char** argv) {
            g_errors, g_prompts);
     if (fakeRemote)
         printf("blips: %d added, %d removed, last removed %llu\n", g_blipsAdded, g_blipsRemoved, (unsigned long long)g_lastRemoved);
+    if (getenv("VIMP_TEST_CLOCK") && (!g_clockSets || g_clockInvalid)) {
+        printf("clock test: missing or invalid SET_CLOCK_TIME call\n");
+        return 1;
+    }
     return scripts::running() > 0 && g_errors == 0 ? 0 : 1;
 }

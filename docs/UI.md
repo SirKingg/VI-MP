@@ -54,6 +54,12 @@ A `VIMP_*` variable still wins at start, but a later change to the file is appli
 A full health bar is the highest health seen (ours or anyone's), because a character's maximum cannot be read
 without a native that is not tested yet.
 
+Passenger entry uses G by default (`passenger_key`), not the game's driver-entry key F. During the 12-second
+entry attempt, seat requests, the motion node and the jack guard keep the explicitly selected passenger seat even if the game's
+animation targets the wheel; G never requests a server-authorized jack. The local `enter_no_jack` recovery also
+remains active if the ped briefly sat before starting a jacking animation. These guards need validation in game;
+they do not establish the cause of a particular ejection. Compare `passenger:` and `seat:` lines in `vimp.log`.
+
 ## Options (`vimp.ini` or `VIMP_*`)
 
 | Key | Default | What it does |
@@ -65,7 +71,7 @@ without a native that is not tested yet.
 | `ui_scale` | 1 | everything bigger or smaller (0.5 to 3) |
 | `tags` | 1 | 0: no tags |
 | `chat` | 1 | 0: no chat lines are shown and T does nothing |
-| `chat_key` | Enter | the key that opens the chat: Enter (the main one or the keypad's), a letter, a digit or F1 to F24 |
+| `chat_key` | T | the key that opens the chat: T, Enter (the main one or the keypad's; the default before), a letter, a digit or F1 to F24. Enter always sends. An existing `mods\vimp.ini` keeps the `chat_key=Enter` it was installed with: change it to `T` by hand. With `disable_phone=0` the game also gets T (its phone) |
 | `chat_style` | new | `classic`: the chat as it was before (the keys of the entry line stay) |
 | `chat_lines` | 7 | lines shown while not typing (1 to 30) |
 | `chat_lines_typing` | 12 | lines shown while typing (1 to 40) |

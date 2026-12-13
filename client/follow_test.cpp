@@ -223,6 +223,31 @@ static Result run(const std::vector<Row>& rows, follow::Mode mode, bool rateWork
 }
 
 int main(int argc, char** argv) {
+    // The game supplies no horizontal velocity to step(): pace must follow measured displacement.
+    {
+        follow::Params k;
+        k.blendGain = 2.0f;
+        follow::State s;
+        follow::Target t{};
+        t.vel[0] = 2.0f;
+        t.gait = 1;
+        float pos[3] = {}, velocity[3] = {};
+        for (uint64_t now = 1000; now <= 2000; now += 100) {
+            pos[0] = static_cast<float>(now - 1000) * 0.003f;
+            t.pos[0] = pos[0];
+            follow::step(follow::LEAD, k, s, t, pos, velocity, now);
+        }
+        if (!(s.ownSpeed > 2.5f && s.blendAdj < 0.0f)) {
+            std::printf("FAILED: a copy faster than its player must reduce its pace\n");
+            return 1;
+        }
+        for (uint64_t now = 2100; now <= 3100; now += 100)
+            follow::step(follow::LEAD, k, s, t, pos, velocity, now);
+        if (!(s.ownSpeed < 0.1f && s.blendAdj > 0.0f)) {
+            std::printf("FAILED: a stopped copy must increase its pace\n");
+            return 1;
+        }
+    }
     const char* path = argc > 1 ? argv[1] : "testdata/rec-larp1.csv";
     if (argc > 2) g_aheadMs = std::atof(argv[2]);       // follow_test <rec.csv> [ahead ms] [adapt]
     if (argc > 3) g_adapt = std::atoi(argv[3]) != 0;

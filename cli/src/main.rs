@@ -23,6 +23,7 @@ mod ini;
 mod masterlist;
 mod modguard;
 mod runtime;
+mod testsig;
 mod update;
 #[cfg(windows)]
 mod nui;
@@ -65,7 +66,8 @@ vimp: VI:MP for larp, its forks, VIctory and Darner (GTA VI multiplayer)
                                          install the latest release from GitHub over this one (--check: only
                                          say if there is one; --beta: pre-releases too, for this run). The
                                          window checks when it opens: `vimp config auto_update auto|notify|off`
-                                         (default auto), `vimp config update_channel stable|beta` (default stable)
+                                         (default auto), `vimp config update_channel stable|beta` (default stable;
+                                         `test` too in a build with a signed test channel, docs/UPDATES.md)
   vimp update --to stable|staging|VERSION [--check]
                                          play another version, older ones too (to join a server that runs it):
                                          stable or staging (beta) is the newest of that channel and follows it
@@ -1545,7 +1547,11 @@ fn cmd_update(ctx: &mut Ctx, a: &mut Args) -> ExitCode {
             dir.display()
         ));
     }
-    println!("VI:MP {cur}: asking GitHub ({}) for the latest {channel} release...", update::REPO);
+    let source = match (channel, update::test_channel()) {
+        ("test", Some((repo, _))) => repo,
+        _ => update::REPO,
+    };
+    println!("VI:MP {cur}: asking GitHub ({source}) for the latest {channel} release...");
     let rel = match update::latest(channel) {
         Ok(r) => r,
         Err(e) => return fail(e),
@@ -1555,8 +1561,13 @@ fn cmd_update(ctx: &mut Ctx, a: &mut Args) -> ExitCode {
         return ExitCode::SUCCESS;
     }
     if check {
-        let how = if channel == "beta" { "vimp update --beta" } else { "vimp update" };
-        println!("{} is out{}: {}\nRun `{how}` to install it.", rel.tag, if rel.prerelease { " (beta)" } else { "" }, rel.page);
+        let how = match channel {
+            "beta" => "vimp update --beta",
+            "test" => "vimp update --channel test",
+            _ => "vimp update",
+        };
+        let kind = if rel.test { " (test channel)" } else if rel.prerelease { " (beta)" } else { "" };
+        println!("{} is out{kind}: {}\nRun `{how}` to install it.", rel.tag, rel.page);
         return ExitCode::SUCCESS;
     }
     let mut shown = 0;

@@ -5,6 +5,7 @@
 // the game's natives); chatcmd_test.cpp checks this part.
 #pragma once
 #include <cctype>
+#include <cerrno>
 #include <cstdint>
 #include <cstdlib>
 #include <map>
@@ -46,7 +47,7 @@ inline const std::vector<Spec>& specs() {
         {"unban", "<name>", "admins: takes a ban away", SERVER},
         {"banlist", "", "admins: the bans", SERVER},
         // Ours, for tests (vimp.ini.example says more). They work with or without the "/".
-        {"car", "[1-4 | 0x<model>]", "a car in front of you, you at the wheel", DEBUG},
+        {"car", "[1-16 | 0x<model>]", "a car in front of you, you at the wheel", DEBUG},
         {"ents", "", "the remote players and cars, and marks over them", DEBUG},
         {"mark", "<text>", "a line in vimp.log with the time and where you are", DEBUG},
         {"clearworld", "[peds | cars]", "the game's own people and cars within 150 m go", DEBUG},
@@ -104,6 +105,28 @@ inline bool number(const std::string& s, float& out) {
     char* end = nullptr;
     out = std::strtof(s.c_str(), &end);
     return end && *end == 0;
+}
+
+// Empty means automatic; a key must be at least 2 because 1 is the automatic sentinel.
+inline bool carModel(const std::string& arg, const uint64_t* models, size_t count, uint64_t& model) {
+    if (arg.empty()) { model = 1; return true; }
+    const bool hex = arg.size() > 2 && arg[0] == '0' && (arg[1] == 'x' || arg[1] == 'X');
+    const size_t start = hex ? 2 : 0;
+    for (size_t i = start; i < arg.size(); ++i)
+        if (!(hex ? std::isxdigit(static_cast<unsigned char>(arg[i])) : std::isdigit(static_cast<unsigned char>(arg[i]))))
+            return false;
+    errno = 0;
+    char* end = nullptr;
+    const unsigned long long value = std::strtoull(arg.c_str(), &end, hex ? 16 : 10);
+    if (errno == ERANGE || !end || *end) return false;
+    if (hex) {
+        if (value <= 1) return false;
+        model = static_cast<uint64_t>(value);
+    } else {
+        if (value == 0 || value > count) return false;
+        model = models[value - 1];
+    }
+    return true;
 }
 
 // "/tp 120.5 -340 21" (or "120.5, -340, 21"): three numbers.

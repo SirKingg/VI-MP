@@ -1733,6 +1733,10 @@ bool vehicleBlob(uint8_t kind, const std::vector<uint8_t>& b, uint64_t now) {
     return false;
 }
 
+namespace passenger {
+int requestedSeat(Vehicle v, uint64_t now);
+}
+
 bool guardedEntering(Ped me, Vehicle& v, int& seat) {
     __try {
         v = vh::invoke<Entity>(0x27C85A0306D96E51ull, me, FALSE);  // GET_VEHICLE_PED_IS_ENTERING
@@ -1887,6 +1891,7 @@ void seatStep(Ped me, uint64_t now) {
         return;
     }
     enterWatch(me, now, v, seat, inCar);
+    seat = anim::entrySeat(seat, passenger::requestedSeat(v, now));
     if (g_jacked.due) {
         g_jacked.due = false;
         Vehicle mine = vehicleFor(g_jacked.net);
@@ -3145,12 +3150,9 @@ void driveVehicle(uint16_t id, Remote& rm, uint64_t now) {
     bool rotOff = true;
     if (!snap && g_cfg.carRot != 2) {
         Vector3 r = vh::invoke<Vector3>(0x3CD34B701F635079ull, rm.ped, 2);  // GET_ENTITY_ROTATION
-        float k = g_cfg.carRot == 1 ? 57.29578f : 1.0f, lim = 2.0f / 57.29578f * k, full = 6.2831853f / 57.29578f * k;
-        auto off = [&](float a, float b) {
-            float d = std::fmod(std::fabs(a - b), full);
-            return std::min(d, full - d) > lim;
-        };
-        rotOff = off(r.x, p.rot[0] * k) || off(r.y, p.rot[1] * k) || off(r.z, p.heading * k);
+        float k = g_cfg.carRot == 1 ? 57.29578f : 1.0f, lim = 2.0f / 57.29578f;
+        rotOff = interp::rotationOff(r.x / k, p.rot[0], lim) || interp::rotationOff(r.y / k, p.rot[1], lim) ||
+                 interp::rotationOff(r.z / k, p.heading, lim);
     }
     if (g_cfg.carRot == 2) {
         ENTITY::SET_ENTITY_HEADING(rm.ped, p.heading);
@@ -4395,10 +4397,16 @@ void step(uint64_t now) {
 #include "settings.h"
 #include "voice_ui.h"
 
-// /car [1-4 | 0x<model key>]: a car in front of us, with us at the wheel (car_command=0 turns it off). With
+// /car [1-16 | 0x<model key>]: a car in front of us, with us at the wheel (car_command=0 turns it off). With
 // players_only there is no traffic, so this is how a player gets one. Made in tick() (spawnVehicle waits frames).
 // The four are models seen in the game's own vehicle pool (2026-12-10); the first one made in 263 ms in game.
-const uint64_t kCarModels[] = {0xAB8A9425D879B1C4ull, 0xC90B5928E300DA7Full, 0x6CA96923A869BA29ull, 0xC6046E50D9AAB079ull};
+// Additional keys: Kerosene data/vehicles.txt, GTA VI 1.0.2.1, https://github.com/ACDevkit/Kerosene.
+const uint64_t kCarModels[] = {
+    0xAB8A9425D879B1C4ull, 0xC90B5928E300DA7Full, 0x6CA96923A869BA29ull, 0xC6046E50D9AAB079ull,
+    0x96F79E5E3405B7E9ull, 0xC5DFEB180225A12Aull, 0x1E4C5B339626C217ull, 0x006FB8715D528CAEull,
+    0x4A107770FE63D53Aull, 0x090032E09079F6FEull, 0xE72C86983FEF4C16ull, 0xBF0A70C52349C98Full,
+    0xEAA63C6E490A96D5ull, 0x4F973E5E23201EB3ull, 0xAFB9906D03F76A66ull, 0x1226EFAFEE3CCE80ull,
+};
 uint64_t g_carAsk = 0;
 
 // "/car", "/car 2", "/car 0x..." and the same without the slash (a keyboard whose / the chat missed).
@@ -4413,11 +4421,11 @@ bool carCommand(const std::string& raw) {
     if (line.size() > at && line[at] != ' ' && !std::isdigit(static_cast<unsigned char>(line[at]))) return false;
     std::string arg = line.size() > at ? line.substr(at) : "";
     while (!arg.empty() && arg[0] == ' ') arg.erase(0, 1);
-    uint64_t model = g_carAuto;
-    if (arg.rfind("0x", 0) == 0 || arg.rfind("0X", 0) == 0) model = std::strtoull(arg.c_str(), nullptr, 16);
-    else if (!arg.empty()) {
-        int n = std::atoi(arg.c_str());
-        if (n >= 1 && n <= static_cast<int>(sizeof kCarModels / sizeof kCarModels[0])) model = kCarModels[n - 1];
+    while (!arg.empty() && arg.back() == ' ') arg.pop_back();
+    uint64_t model = 0;
+    if (!chatcmd::carModel(arg, kCarModels, sizeof kCarModels / sizeof kCarModels[0], model)) {
+        ui::notice("/car", "use /car 1-16 or /car 0x<model key>", kit::kWarn);
+        return true;
     }
     g_carAsk = model;
     return true;
@@ -4426,7 +4434,7 @@ bool carCommand(const std::string& raw) {
 // "car" with nothing after it: the first of /car's models and car_fallback that is already loaded in this game, else
 // the first one (it is then asked for and waited for).
 uint64_t pickCarModel() {
-    std::vector<uint64_t> list(std::begin(kCarModels), std::end(kCarModels));
+    std::vector<uint64_t> list(std::begin(kCarModels), std::begin(kCarModels) + 4);
     if (g_cfg.carFallback && std::find(list.begin(), list.end(), g_cfg.carFallback) == list.end()) list.push_back(g_cfg.carFallback);
     std::string tried;
     for (uint64_t m : list) {

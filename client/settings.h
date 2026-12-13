@@ -298,7 +298,7 @@ std::vector<Opt>& opts() {
                        [](bool on) { if (on) ui::g_listShown = true; }));
     o.push_back(toggle("notices", "Interface", "Notices", "When the link drops or comes back, and for /car and drops.",
                        &ui::s.notices));
-    o.push_back(toggle("chat", "Interface", "Text chat", "Off: no chat lines and Enter does nothing.", &ui::g_chatOn));
+    o.push_back(toggle("chat", "Interface", "Text chat", "Off: no chat lines and its key (T) does nothing.", &ui::g_chatOn));
     {
         Opt c{"chat_style", "Interface", "Chat look", "New: plates, wrapped lines, times and commands. Classic: as before.",
               {{"new", "New"}, {"classic", "Classic"}}, false, false};
