@@ -10,6 +10,7 @@
 #include <cctype>
 #include <cstdint>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -19,7 +20,7 @@ constexpr uint8_t KIND_HELLO_PLAYERS = 30, KIND_PLAYERS = 31;
 
 // KIND_PLAYERS: u16 count, then per player u16 id, u16 length and the name (UTF-8). False, and `out` untouched, for a
 // body cut short.
-inline bool parse(const std::vector<uint8_t>& b, std::map<uint16_t, std::string>& out) {
+inline bool parse(const std::vector<uint8_t>& b, std::map<uint16_t, std::string>& out, std::set<uint16_t>* admins = nullptr) {
     auto u16 = [&](size_t at) { return static_cast<uint16_t>(b[at] | (b[at + 1] << 8)); };
     if (b.size() < 2) return false;
     size_t n = u16(0), at = 2;
@@ -33,7 +34,19 @@ inline bool parse(const std::vector<uint8_t>& b, std::map<uint16_t, std::string>
         got[id] = std::string(reinterpret_cast<const char*>(b.data() + at), len);
         at += len;
     }
+    std::set<uint16_t> badges;
+    if (admins && b.size() >= at + 4 && b[at] == 'V' && b[at + 1] == 'A' && b[at + 2] == 'D' && b[at + 3] == '1') {
+        if (b.size() < at + 6) return false;
+        size_t count = u16(at + 4);
+        at += 6;
+        if (count > got.size() || b.size() - at != count * 2) return false;
+        for (size_t i = 0; i < count; ++i, at += 2) {
+            uint16_t id = u16(at);
+            if (!got.count(id) || !badges.insert(id).second) return false;
+        }
+    }
     out.swap(got);
+    if (admins) admins->swap(badges);
     return true;
 }
 

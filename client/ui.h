@@ -82,10 +82,11 @@ int g_maxHealth = 100;  // the largest health seen (ours or anyone's): the full 
 // Every player in the server, us too (KIND_PLAYERS, roster.h). g_rosterOn false: no list from this server yet (an
 // older one never sends it), so the player list has the players in range only, as before.
 std::map<uint16_t, std::string> g_roster;
+std::set<uint16_t> g_admins;
 bool g_rosterOn = false;
 
 void onRoster(const std::vector<uint8_t>& body) {
-    if (!roster::parse(body, g_roster)) {
+    if (!roster::parse(body, g_roster, &g_admins)) {
         logf("ui: a player list we could not read (%zu bytes)", body.size());
         return;
     }
@@ -96,6 +97,7 @@ void onRoster(const std::vector<uint8_t>& body) {
 // A new session or none: the list of the server before is no longer true.
 void rosterReset() {
     g_roster.clear();
+    g_admins.clear();
     g_rosterOn = false;
 }
 int g_link = 0;  // 0 joining, 1 connected, 2 no answer, 3 refused (for the notices)
@@ -252,6 +254,8 @@ void tag(uint16_t id, const Remote& rm, Vector3 mePos, const Cam& cam, uint64_t 
 
     kit::TagView v;
     v.name = rm.name.empty() ? "#" + std::to_string(id) : rm.name;
+    v.nameColour = kit::nameColour(id);
+    v.admin = g_admins.count(id) != 0;
     uint32_t c = 0;
     v.state = stateText(rm, now, c);
     v.accent = c ? c : kit::kSand;
@@ -516,6 +520,8 @@ void playerList(const std::vector<Row>& rows, bool meValid) {
     if (meValid && g_myId >= 0) {
         kit::RowView me;
         me.name = g_cfg.name;
+        me.nameColour = kit::nameColour(static_cast<uint16_t>(g_myId));
+        me.admin = g_admins.count(static_cast<uint16_t>(g_myId)) != 0;
         me.state = "you";
         me.colour = kit::kSun;
         me.me = true;
@@ -531,6 +537,8 @@ void playerList(const std::vector<Row>& rows, bool meValid) {
     for (size_t i = 0; i < n; ++i) {
         kit::RowView r;
         r.name = rows[i].name;
+        r.nameColour = kit::nameColour(rows[i].id);
+        r.admin = g_admins.count(rows[i].id) != 0;
         r.talking = g_voiceOn && g_voice.talking(rows[i].id, g_now);
         if (!rows[i].rm) {  // in the server, out of our range: no copy, so no distance, health or state
             r.state = "far";
@@ -963,7 +971,7 @@ void onChat(const std::vector<uint8_t>& b) {
     if (!str(at, name) || !str(at, line)) return;
     logf("chat: %s%s%s", name.empty() ? "(server)" : name.c_str(), ": ", line.c_str());
     if (!chatOn()) return;
-    kit::chatLine(from ? name : "", line, from == static_cast<uint16_t>(g_myId) ? kit::kSun : kit::nameColour(from));
+    kit::chatLine(from ? name : "", line, kit::nameColour(from));
 }
 
 // ---- every frame ---------------------------------------------------------------------------------------

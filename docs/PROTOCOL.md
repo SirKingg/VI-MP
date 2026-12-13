@@ -383,3 +383,10 @@ not shown to anyone, and needs ACE `command.<name>` unless the command is not re
   and measured.
 - `wire_test.exe`: the C++ side (`client/wire.h`) against a running server, with datagrams dropped
   both ways.
+
+## Test roster badges
+
+The test server appends `VAD1`, a little-endian u16 count and that many u16 admin player ids after the existing
+`KIND_PLAYERS` names. Only connected players with server ACL permission are included. Official readers stop
+after the names and ignore the extension; test readers validate the recognized trailer atomically. Old servers
+send no trailer, meaning no authoritative admin badge. No license, identifier or ACL principal is transmitted.

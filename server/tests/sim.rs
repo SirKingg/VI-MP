@@ -473,6 +473,28 @@ fn the_player_list_has_everyone_far_or_near_and_follows_joins_and_leaves() {
     assert_eq!(last(&w.cl[a]), Some(vec![(ida, "Ana".into()), (idc, "Carla".into())]));
 }
 
+#[test]
+fn admin_badges_are_roster_extensions_and_update_on_revocation() {
+    use vimp_proto::blob;
+    let mut w = World::new(Conditions::bad(0.0), 52);
+    let a = w.add("Ana");
+    w.cl[a].send_blob(blob::KIND_HELLO_PLAYERS, &[]);
+    w.run(1500, |w| w.walk(a, at(0.0)));
+    let id = w.id(a);
+    w.core.set_admin_players([id, 65535]);
+    w.run(1000, |w| w.walk(a, at(0.0)));
+    let body = &w.cl[a].blobs.iter().rev().find(|(k, _)| *k == blob::KIND_PLAYERS).unwrap().1;
+    assert_eq!(blob::read_players(body), Some(vec![(id, "Ana".into())]), "official reader still sees names");
+    let mut suffix = b"VAD1".to_vec();
+    suffix.extend_from_slice(&1u16.to_le_bytes());
+    suffix.extend_from_slice(&id.to_le_bytes());
+    assert!(body.ends_with(&suffix), "only the connected admin id is transmitted, no identifiers");
+    w.core.set_admin_players([]);
+    w.run(1000, |w| w.walk(a, at(0.0)));
+    let body = &w.cl[a].blobs.iter().rev().find(|(k, _)| *k == blob::KIND_PLAYERS).unwrap().1;
+    assert!(body.ends_with(b"VAD1\0\0"));
+}
+
 /// How old, on average, the newest pose of A that B holds is, and how long A's events take to reach B (sender's
 /// clock to B's), over an internet-like network (25 ms each way, up to 20 ms of jitter, `loss`).
 fn freshness(instant: bool, loss: f64, seed: u64) -> (f64, f64) {

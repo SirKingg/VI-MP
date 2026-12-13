@@ -6,8 +6,10 @@ if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw 'vimp.exe is miss
 $previous = $env:VIMP_CONFIG
 try {
   if (-not (Test-Path -LiteralPath $config)) {
-    $source = (& $exe config | Select-Object -First 1)
+    $output = @(& $exe config)
     if ($LASTEXITCODE) { throw 'cannot find the existing configuration' }
+    if (-not $output.Count) { throw 'launcher returned no configuration path' }
+    $source = $output[0]
     if ($source -and (Test-Path -LiteralPath $source -PathType Leaf)) {
       Copy-Item -LiteralPath $source -Destination $config
     } else {

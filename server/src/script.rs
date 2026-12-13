@@ -937,6 +937,15 @@ impl Runtime {
         v
     }
 
+    pub fn admin_players(&self) -> Vec<u16> {
+        let h = self.host.lock().unwrap();
+        h.players.keys().copied().filter(|&id| {
+            let who = Self::principals(&h, id);
+            h.acl.check_any(&who, "vimp.admin") ||
+                (h.acl.check_any(&who, "command.kick") && h.acl.check_any(&who, "command.ban"))
+        }).collect()
+    }
+
     /// A command line (from the console, source 0, or a player). True if it is a known command.
     /// `as_principal`: who runs it when it is not the console or a player (a resource's ExecuteCommand).
     fn run_command(host: &Arc<Mutex<Host>>, vms: &Arc<Mutex<Vec<Vm>>>, line: &str, src: u16, as_principal: Option<&str>) -> bool {
@@ -1794,6 +1803,22 @@ mod tests {
         assert!(rt.command("out", 8));
         assert!(rt.take_out().contains(&Out::TempBan { id: 8, reason: "cheating".into(), by: "resource mod".into() }));
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn admin_badges_follow_server_acl_grants_and_revocation() {
+        let mut rt = Runtime::new(HashMap::new());
+        rt.player_joined(7, "Ana", "10.0.0.7:1000", Some("test-license"));
+        rt.player_joined(8, "Eva", "10.0.0.8:1000", None);
+        assert!(rt.admin_players().is_empty());
+        assert!(rt.command("add_ace player.7 command allow", 0));
+        assert_eq!(rt.admin_players(), vec![7]);
+        assert!(rt.command("add_ace player.7 command.ban deny", 0));
+        assert!(rt.admin_players().is_empty());
+        assert!(rt.command("add_ace player.8 vimp.admin allow", 0));
+        assert_eq!(rt.admin_players(), vec![8]);
+        rt.player_dropped(8, "gone");
+        assert!(rt.admin_players().is_empty());
     }
 
     #[test]

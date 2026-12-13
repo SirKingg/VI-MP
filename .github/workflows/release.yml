@@ -133,7 +133,7 @@ jobs:
         run: |
           cargo build --release --locked
           if ($LASTEXITCODE) { throw 'cargo build failed' }
-          cargo test --release --locked -q
+          cargo test --release --locked -q -- --test-threads=1
           if ($LASTEXITCODE) { throw 'cargo test failed' }
 
       - name: Build vimp.asi

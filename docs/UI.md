@@ -54,6 +54,16 @@ A `VIMP_*` variable still wins at start, but a later change to the file is appli
 A full health bar is the highest health seen (ours or anyone's), because a character's maximum cannot be read
 without a native that is not tested yet.
 
+Test clients use the same player-id palette for names in chat, tags and the list, including their own name.
+Status dots and health bars retain their separate meaning. The colour can change after reconnecting with a new
+server-assigned id; it is not a persistent or player-selectable colour.
+
+A golden crown in tags and the list comes only from the test server's ACL-derived roster extension. A player
+needs ACE `vimp.admin`, or both `command.kick` and `command.ban`; normal inheritance and deny rules apply. This
+uses the existing server identity/ACL model, not new authentication. Only public player ids are sent, never
+licenses or principals. Updating the client alone on an official server provides the shared colours but no
+crown. The new server is optional and has not been deployed; official clients ignore the roster trailer.
+
 Passenger entry uses G by default (`passenger_key`), not the game's driver-entry key F. During the 12-second
 entry attempt, seat requests, the motion node and the jack guard keep the explicitly selected passenger seat even if the game's
 animation targets the wheel; G never requests a server-authorized jack. The local `enter_no_jack` recovery also
