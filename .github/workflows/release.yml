@@ -174,7 +174,7 @@ jobs:
       # stays: the updater installs from it, and some people want VI:MP in a folder of their own. The Setup's line
       # goes into SHA256SUMS.txt under the zip's. With signing on, the Setup needs signing too (after this step).
       - name: Installer
-        if: steps.ver.outputs.skip != 'true'
+        if: steps.ver.outputs.skip != 'true' && env.VIMP_TEST_REPO == ''
         run: |
           $ver = '${{ steps.ver.outputs.version }}'
           $find = {
@@ -202,7 +202,7 @@ jobs:
           [IO.File]::WriteAllLines((Join-Path $out 'SHA256SUMS.txt'), $lines)
 
       - name: Attest build provenance
-        if: steps.ver.outputs.skip != 'true'
+        if: steps.ver.outputs.skip != 'true' && env.VIMP_TEST_REPO == ''
         uses: actions/attest-build-provenance@v2
         with:
           subject-path: |
@@ -213,13 +213,27 @@ jobs:
             dist/VI-MP-*/*.dll
             dist/VI-MP-*/loader/*.dll
 
+      - name: Attest test archive provenance
+        if: steps.ver.outputs.skip != 'true' && env.VIMP_TEST_REPO != ''
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: dist/*.zip
+
       - uses: actions/upload-artifact@v4
-        if: steps.ver.outputs.skip != 'true'
+        if: steps.ver.outputs.skip != 'true' && env.VIMP_TEST_REPO == ''
         with:
           name: VI-MP-${{ steps.ver.outputs.tag }}-windows-x64
           path: |
             dist/*.zip
             dist/VI-MP-Setup-*.exe
+            dist/SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@v4
+        if: steps.ver.outputs.skip != 'true' && env.VIMP_TEST_REPO != ''
+        with:
+          name: VI-MP-${{ steps.ver.outputs.tag }}-windows-x64
+          path: |
+            dist/*.zip
             dist/SHA256SUMS.txt
 
       - name: Publish release
@@ -232,6 +246,8 @@ jobs:
           $zip = "dist/VI-MP-v$ver-windows-x64.zip"
           $setup = "dist/VI-MP-Setup-v$ver-windows-x64.exe"
           $sumsFile = 'dist/SHA256SUMS.txt'
+          $releaseAssets = @($zip, $sumsFile)
+          if (-not $env:VIMP_TEST_REPO) { $releaseAssets += $setup }
           $notes = Join-Path $env:RUNNER_TEMP 'notes.md'
           $own = "docs/releases/$tag.md"
           if (Test-Path $own) {
@@ -239,7 +255,12 @@ jobs:
           } else {
             $gen = gh api "repos/${{ github.repository }}/releases/generate-notes" -f tag_name=$tag --jq .body
             if ($LASTEXITCODE) { $gen = '' }
-            ("**Experimental.** VI:MP is an early multiplayer mod for GTA VI running under larp. Expect bugs and back up your saves.`n`nTo install, download ``VI-MP-Setup-v$ver-windows-x64.exe`` and open it (no admin needed). Prefer a folder of your own? Take the zip and see ``README-RELEASE.txt`` in it.`n`n" + ($gen -join "`n")) | Set-Content -NoNewline $notes
+            if ($env:VIMP_TEST_REPO) {
+              $intro = "**Experimental signed test build.** Verify the ZIP, signature, GitHub attestation and independently confirmed key and commit using the trusted instructions in docs/UPDATES.md before extracting. Extract to a separate folder and run ``Start-test-channel.ps1``; this is an opt-in test channel, not the official installer.`n`n"
+            } else {
+              $intro = "**Experimental.** VI:MP is an early multiplayer mod for GTA VI running under larp. Expect bugs and back up your saves.`n`nTo install, download ``VI-MP-Setup-v$ver-windows-x64.exe`` and open it (no admin needed). Prefer a folder of your own? Take the zip and see ``README-RELEASE.txt`` in it.`n`n"
+            }
+            ($intro + ($gen -join "`n")) | Set-Content -NoNewline $notes
           }
           $sums = Get-Content $sumsFile
           Add-Content $notes "`n`n## SHA-256`n`n``````"
@@ -253,18 +274,20 @@ jobs:
               if ($LASTEXITCODE -ne 0 -or $draft.Trim() -ne 'true') { throw "test release $tag exists but is not a draft; refusing to replace published assets" }
               $assets = gh release view $tag --json assets --jq '.assets[].name'
               if ($LASTEXITCODE -ne 0) { throw "could not inspect draft release assets for $tag" }
+              $staleSetup = @($assets | Where-Object { $_ -like 'VI-MP-Setup-*-windows-x64.exe' })
+              if ($staleSetup.Count) { throw "Draft $tag contains a Setup asset; remove it explicitly before replacing the test archive." }
               if ($assets -contains 'SHA256SUMS.txt.sig') {
                 gh release delete-asset $tag 'SHA256SUMS.txt.sig' --yes
                 if ($LASTEXITCODE) { throw "could not remove the stale signature asset from draft $tag" }
               }
             }
-            Write-Host "Release $tag already exists: replacing its zip, Setup and SHA256SUMS.txt only."
-            gh release upload $tag $zip $setup $sumsFile --clobber
+            Write-Host "Release $tag already exists: replacing its intended assets only."
+            gh release upload $tag @releaseAssets --clobber
           } else {
             $flags = @('--title', "VI:MP v$ver", '--notes-file', $notes)
             if ('${{ github.ref_type }}' -eq 'tag') { $flags += '--verify-tag' } else { $flags += @('--target', '${{ github.sha }}') }
             if ('${{ steps.ver.outputs.prerelease }}' -eq 'true') { $flags += @('--prerelease', '--latest=false') } else { $flags += '--latest' }
             if ($env:VIMP_TEST_REPO) { $flags += '--draft' }
-            gh release create $tag $zip $setup $sumsFile @flags
+            gh release create $tag @releaseAssets @flags
           }
           if ($LASTEXITCODE) { throw 'publishing the release failed' }

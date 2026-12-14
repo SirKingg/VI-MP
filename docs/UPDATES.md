@@ -29,35 +29,44 @@ The test binary asks only `SirKingg/VI-MP` for test releases. Its updater requir
 and `SHA256SUMS.txt.sig`; it verifies the Ed25519 signature over the exact manifest bytes and tag before it
 downloads the archive, then checks the archive SHA-256 before installation. Test archives must have a semver tag
 above the official `v0.3.0` base (the port uses `v0.3.1-test.1`). Drafts are not installable. Test builds and
-configurations are separate from the official Stable channel.
+configurations are separate from the official Stable channel. The test release has no Setup installer: verify the
+ZIP before extracting it into a separate folder, then use its bootstrap.
 
 For first installation, obtain the public key from the release maintainer through a channel independent of the
 downloaded archive, and verify its fingerprint separately. Do not treat the executable, public key, signature, or
 hash carried only inside the same zip as a trust root. Before extracting, download the zip, `SHA256SUMS.txt`, and
-its signature, then run `tools\test-channel.ps1` from a trusted source checkout:
+its signature, then run `tools\test-channel.ps1` from a trusted source checkout. Obtain the expected full
+commit SHA independently as well; do not infer it from the tag being verified:
 
 ```powershell
 .\tools\test-channel.ps1 -Mode Verify -Tag v0.3.1-test.1 `
   -Zip .\VI-MP-v0.3.1-test.1-windows-x64.zip `
   -Sums .\SHA256SUMS.txt -Signature .\SHA256SUMS.txt.sig `
-  -PublicKeyHex <independently-confirmed-64-hex-character-key>
+  -PublicKeyHex <independently-confirmed-64-hex-character-key> `
+  -ExpectedCommit <independently-confirmed-40-character-commit-sha>
 ```
 
 The command requires GitHub CLI and OpenSSL. It verifies the archive hash against the manifest, verifies the
-GitHub attestation for the exact `SirKingg/VI-MP` release workflow, tag, and source commit, and verifies the
+GitHub attestation for the exact `SirKingg/VI-MP` release workflow, tag, and independently confirmed commit, and verifies the
 Ed25519 signature. If you cannot obtain and independently confirm the key, do not install the test build.
 
 The test release workflow creates drafts and never signs them. A maintainer downloads the draft zip and checksum
-file, verifies their provenance and hash, then signs locally with the Ed25519 PEM key kept outside the repository:
+file, verifies their provenance and hash, then signs locally with the existing DPAPI CurrentUser-protected
+32-byte Ed25519 seed kept outside the repository:
 
 ```powershell
 .\tools\test-channel.ps1 -Mode Sign -Tag v0.3.1-test.1 `
   -Zip .\VI-MP-v0.3.1-test.1-windows-x64.zip -Sums .\SHA256SUMS.txt `
-  -PublicKeyHex <configured-public-key> -PrivateKey <offline-key-path>
+  -PublicKeyHex <independently-confirmed-public-key> `
+  -ExpectedCommit <independently-confirmed-40-character-commit-sha> `
+  -PrivateKey "$env:LOCALAPPDATA\VI-MP-TestSigning\SirKingg-VI-MP.dpapi"
 ```
 
 Signing refuses a mismatched archive, tag, source workflow, commit, public key, or an existing signature; it only
-writes `SHA256SUMS.txt.sig` locally. Upload that signature to the draft and publish only after reviewing the
+writes `SHA256SUMS.txt.sig` locally. The script decrypts the seed only after verifying provenance into a restricted
+temporary directory and removes it afterward; interruption or filesystem failure can leave a plaintext temporary
+file, which must be handled securely. A PEM key can instead be selected explicitly with `-KeyFormat Pem`.
+Upload that signature to the draft and publish only after reviewing the
 verification output. Never put the private key in Git, GitHub variables/secrets, a release, a build runner, or the
 test zip. No offline backup has been confirmed yet; create and verify one before any signing. Since the key is
 compiled into clients, revocation is limited: retiring it requires a replacement client build, and old clients

@@ -4,9 +4,11 @@ param(
   [Parameter(Mandatory)][string]$Zip,
   [Parameter(Mandatory)][string]$Sums,
   [Parameter(Mandatory)][string]$PublicKeyHex,
+  [Parameter(Mandatory)][string]$ExpectedCommit,
   [string]$Signature,
   [string]$Repo = 'SirKingg/VI-MP',
-  [string]$PrivateKey
+  [string]$PrivateKey,
+  [ValidateSet('DpapiSeed', 'Pem')][string]$KeyFormat = 'DpapiSeed'
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
@@ -19,7 +21,7 @@ $Zip = (Resolve-Path -LiteralPath $Zip).Path
 $Sums = (Resolve-Path -LiteralPath $Sums).Path
 if (-not $Signature) { $Signature = "$Sums.sig" }
 if ($Mode -eq 'Verify') { $Signature = (Resolve-Path -LiteralPath $Signature).Path }
-if ($Mode -eq 'Sign' -and -not $PrivateKey) { throw 'Sign mode requires a local OpenSSL PEM private key path.' }
+if ($Mode -eq 'Sign' -and -not $PrivateKey) { throw 'Sign mode requires a local private key path.' }
 if ($Mode -eq 'Sign' -and -not (Test-Path -LiteralPath $PrivateKey -PathType Leaf)) { throw "Private key not found: $PrivateKey" }
 if ($Mode -eq 'Sign') {
   if (Test-Path -LiteralPath $Signature) { throw "Refusing to overwrite an existing signature: $Signature" }
@@ -33,6 +35,8 @@ if ($Mode -eq 'Sign') {
 $gh = (Get-Command gh.exe -ErrorAction Stop).Source
 $openssl = (Get-Command openssl.exe -ErrorAction Stop).Source
 if ($PublicKeyHex -notmatch '^[0-9a-fA-F]{64}$') { throw 'PublicKeyHex must be the independently confirmed 32-byte Ed25519 key in hex.' }
+if ($ExpectedCommit -notmatch '^[0-9a-fA-F]{40}$') { throw 'ExpectedCommit must be an independently confirmed full 40-digit Git commit SHA.' }
+$ExpectedCommit = $ExpectedCommit.ToLowerInvariant()
 
 $zipName = [IO.Path]::GetFileName($Zip)
 $sumText = [IO.File]::ReadAllText($Sums)
@@ -45,13 +49,28 @@ if ($expectedHash -ne $actualHash) { throw "Archive hash mismatch: manifest=$exp
 $commit = & $gh api "repos/$Repo/commits/$Tag" --jq .sha
 if ($LASTEXITCODE -ne 0 -or $commit -notmatch '^[0-9a-fA-F]{40}$') { throw "Could not resolve $Repo tag $Tag to a commit." }
 $commit = $commit.Trim().ToLowerInvariant()
+if ($commit -ne $ExpectedCommit) { throw "Tag $Tag resolves to $commit, not the independently expected commit $ExpectedCommit." }
 & $gh attestation verify $Zip --repo $Repo --signer-workflow "$Repo/.github/workflows/release.yml" `
-  --source-digest $commit --source-ref "refs/tags/$Tag" --deny-self-hosted-runners
+  --source-digest $ExpectedCommit --source-ref "refs/tags/$Tag" --deny-self-hosted-runners
 if ($LASTEXITCODE -ne 0) { throw 'GitHub build provenance verification failed; refusing to sign or accept this archive.' }
 
 $temp = Join-Path ([IO.Path]::GetTempPath()) ("vimp-test-channel-" + [guid]::NewGuid().ToString('N'))
-New-Item -ItemType Directory -Path $temp | Out-Null
+$sid = [Security.Principal.WindowsIdentity]::GetCurrent().User
+$security = New-Object Security.AccessControl.DirectorySecurity
+$security.SetOwner($sid)
+$security.SetAccessRuleProtection($true, $false)
+$inherit = [Security.AccessControl.InheritanceFlags]'ContainerInherit, ObjectInherit'
+$rule = New-Object Security.AccessControl.FileSystemAccessRule($sid, 'FullControl', $inherit, 'None', 'Allow')
+$security.AddAccessRule($rule)
+if (Test-Path -LiteralPath $temp) { throw 'Refusing to use an existing temporary directory.' }
+[IO.Directory]::CreateDirectory($temp, $security) | Out-Null
 try {
+  $actualAcl = Get-Acl -LiteralPath $temp
+  $access = $actualAcl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])
+  if (-not $actualAcl.AreAccessRulesProtected -or $actualAcl.GetOwner([Security.Principal.SecurityIdentifier]) -ne $sid -or
+      @($access | Where-Object { $_.AccessControlType -eq 'Allow' -and $_.IdentityReference -ne $sid }).Count -ne 0) {
+    throw 'Could not verify the restricted temporary directory ACL; no key was decrypted.'
+  }
   $messagePath = Join-Path $temp 'signed-message.bin'
   $signaturePath = Join-Path $temp 'signature.bin'
   $publicDerPath = Join-Path $temp 'public.der'
@@ -65,14 +84,35 @@ try {
 
   if ($Mode -eq 'Sign') {
     $privateKeyPath = [IO.Path]::GetFullPath($PrivateKey)
+    if ($KeyFormat -eq 'DpapiSeed') {
+      Add-Type -AssemblyName System.Security
+      $seed = $null
+      $der = $null
+      try {
+        $protected = [IO.File]::ReadAllBytes($privateKeyPath)
+        $seed = [Security.Cryptography.ProtectedData]::Unprotect($protected, $null, [Security.Cryptography.DataProtectionScope]::CurrentUser)
+        if ($seed.Length -ne 32) { throw 'DPAPI key must contain a 32-byte Ed25519 seed.' }
+        $prefix = [byte[]](0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x04, 0x22, 0x04, 0x20)
+        $der = New-Object 'System.Byte[]' ($prefix.Length + $seed.Length)
+        [Array]::Copy($prefix, 0, $der, 0, $prefix.Length)
+        [Array]::Copy($seed, 0, $der, $prefix.Length, $seed.Length)
+        $privateKeyPath = Join-Path $temp 'private.der'
+        [IO.File]::WriteAllBytes($privateKeyPath, $der)
+      } finally {
+        if ($null -ne $seed) { [Array]::Clear($seed, 0, $seed.Length) }
+        if ($null -ne $der) { [Array]::Clear($der, 0, $der.Length) }
+      }
+    }
     $actualPublicPath = Join-Path $temp 'actual-public.der'
-    & $openssl pkey -in $privateKeyPath -pubout -outform DER -out $actualPublicPath
+    $keyArgs = if ($KeyFormat -eq 'DpapiSeed') { @('-inform', 'DER') } else { @() }
+    & $openssl pkey -in $privateKeyPath @keyArgs -pubout -outform DER -out $actualPublicPath
     if ($LASTEXITCODE -ne 0) { throw 'OpenSSL could not read the supplied signing key.' }
     $actualPublic = [IO.File]::ReadAllBytes($actualPublicPath)
     if ($actualPublic.Length -lt 32) { throw 'The signing key did not yield an Ed25519 public key.' }
     $actualPublicHex = -join ($actualPublic[($actualPublic.Length - 32)..($actualPublic.Length - 1)] | ForEach-Object { $_.ToString('x2') })
     if ($actualPublicHex -ne $PublicKeyHex.ToLowerInvariant()) { throw 'The signing key does not match the independently configured test-channel public key.' }
-    & $openssl pkeyutl -sign -rawin -inkey $privateKeyPath -in $messagePath -out $signaturePath
+    $signKeyArgs = if ($KeyFormat -eq 'DpapiSeed') { @('-keyform', 'DER') } else { @() }
+    & $openssl pkeyutl -sign -rawin -inkey $privateKeyPath @signKeyArgs -in $messagePath -out $signaturePath
     if ($LASTEXITCODE -ne 0) { throw 'OpenSSL signing failed.' }
     $sigBytes = [IO.File]::ReadAllBytes($signaturePath)
     if ($sigBytes.Length -ne 64) { throw "Expected a 64-byte Ed25519 signature, got $($sigBytes.Length)." }
@@ -96,7 +136,7 @@ try {
   }
 
   if ($Mode -eq 'Sign') {
-    & $openssl pkey -in $PrivateKey -pubout -out $publicPemPath
+    & $openssl pkey -in $privateKeyPath @keyArgs -pubout -out $publicPemPath
     if ($LASTEXITCODE -ne 0) { throw 'OpenSSL could not derive the signing public key.' }
   }
   & $openssl pkeyutl -verify -pubin -inkey $publicPemPath -rawin -in $messagePath -sigfile $signaturePath
