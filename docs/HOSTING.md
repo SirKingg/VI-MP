@@ -152,7 +152,7 @@ adds `/players`, `/tp`, `/bring` and `/announce`; each needs `command.<name>`, s
 
 With world sync enabled, `/time 21:30` changes the shared clock, and `/time` shows it. Players need
 `command.time`; the console can also run `time 21:30`. A resource registering `time` overrides this command.
-The experimental `0.3.1-test.11` server defaults to requiring its own version or newer: to accept official
+The experimental `0.3.1-test.12` server defaults to requiring its own version or newer: to accept official
 `0.3.0` clients, explicitly add `set vimp_min_client_version 0.3.0` in server.cfg. This is a deliberate compatibility
 choice for the server operator, not a protocol change; those clients must also be able to retrieve `/info.json`
 to route `/time` to the server rather than changing only their local clock.
