@@ -146,8 +146,8 @@ jobs:
         run: |
           cmake -S client -B build/client -A x64 "-DVICEHOOK_DIR=$env:VICEHOOK_DIR"
           if ($LASTEXITCODE) { throw 'vimp.asi configure failed' }
-          cmake --build build/client --config Release --target vimp anim_test respawntrace_test respawnblock_test concore_test
-          if ($LASTEXITCODE) { throw 'vimp.asi or animation test build failed' }
+          cmake --build build/client --config Release --target vimp anim_test respawntrace_test respawnblock_test concore_test gameclock_test serverui_test
+          if ($LASTEXITCODE) { throw 'vimp.asi or client test build failed' }
           & ./build/client/Release/anim_test.exe
           if ($LASTEXITCODE) { throw 'animation tests failed' }
           & ./build/client/Release/respawntrace_test.exe
@@ -156,6 +156,10 @@ jobs:
           if ($LASTEXITCODE) { throw 'respawn block tests failed' }
           & ./build/client/Release/concore_test.exe
           if ($LASTEXITCODE) { throw 'console command tests failed' }
+          & ./build/client/Release/gameclock_test.exe
+          if ($LASTEXITCODE) { throw 'game clock tests failed' }
+          & ./build/client/Release/serverui_test.exe
+          if ($LASTEXITCODE) { throw 'server UI tests failed' }
 
       # Code signing: OFF. VI:MP's programs are not signed yet; that is the main reason SmartScreen says "unknown
       # publisher" (docs/SECURITY.md). To turn it on: pick a provider (an OV/EV certificate, Azure Trusted Signing,

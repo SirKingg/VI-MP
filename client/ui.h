@@ -1080,7 +1080,8 @@ int draw(Ped me, bool meValid, uint64_t now) {
         kit::lostBox(lv);
     }
     const bool joining = joinScreenOpen(me, meValid, now);
-    if (!joining && !g_pauseHud && g_myId >= 0 && meValid && s.gameClock && !g_srvUi.part[serverui::kClock]) {
+    if (s.gameClock && gameclock::shouldDisplay(joining, g_pauseHud, g_myId >= 0, meValid,
+                                                DLC::GET_IS_LOADING_SCREEN_ACTIVE(), g_srvUi.part[serverui::kClock])) {
         g_gameClock.update(CLOCK::GET_CLOCK_HOURS(), CLOCK::GET_CLOCK_MINUTES());
         if (!g_gameClock.value.empty()) kit::gameClockBadge(g_gameClock.value);
     }

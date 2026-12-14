@@ -6,6 +6,10 @@
 
 namespace gameclock {
 
+inline bool shouldDisplay(bool joining, bool paused, bool connected, bool pedValid, bool loading, bool serverDisabled) {
+    return !joining && !paused && connected && pedValid && !loading && !serverDisabled;
+}
+
 inline std::string format(int hour, int minute) {
     if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return {};
     char value[6];

@@ -14,6 +14,14 @@ static void check(bool ok, const char* what) {
 
 int main() {
     using namespace gameclock;
+    check(shouldDisplay(false, false, true, true, false, false), "display when the game HUD is available");
+    check(!shouldDisplay(false, false, true, true, true, false), "hide during a later game loading screen");
+    check(!shouldDisplay(true, false, true, true, false, false), "hide while joining");
+    check(!shouldDisplay(false, true, true, true, false, false), "follow pause HUD visibility");
+    check(!shouldDisplay(false, false, false, true, false, false), "hide before joining a server");
+    check(!shouldDisplay(false, false, true, false, false, false), "hide without a valid local ped");
+    check(!shouldDisplay(false, false, true, true, false, true), "respect the server UI override");
+
     check(format(0, 0) == "00:00", "midnight is zero-padded");
     check(format(9, 7) == "09:07", "single digits are zero-padded");
     check(format(23, 59) == "23:59", "the last minute of the day");
