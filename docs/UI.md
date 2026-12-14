@@ -18,7 +18,7 @@ UI, and images, so `ui_kit.h` draws each string in Barlow Condensed into a textu
   is out of range, so yours knows only their name). The header counts them: `8 online · 3 near`. F3 shows and hides
   it. The server sends the whole list (`KIND_PLAYERS`, [PROTOCOL.md](PROTOCOL.md)); with an older server the list has
   the players in range only, as before.
-- **Game clock**, above and aligned with the player list: the effective in-game time and the PC's local time,
+- **Game clock**, in the player list's header: the effective in-game time and the PC's local time,
   read locally and never sent to the server. Its visibility is independent of the list, including when F3 or the
   server hides the list; `game_clock` and the server's clock override control both times. It is hidden while joining,
   loading, paused or outside the world.

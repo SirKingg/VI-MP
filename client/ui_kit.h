@@ -534,11 +534,11 @@ struct RowView {
 inline void playerList(const std::vector<RowView>& rows, size_t more, const std::string& title, const std::string& summary,
                        const std::string& keyName, bool clockShown = false) {
     float w = u(430), pad = u(14), rowH = u(31), x = W - u(24) - w, y = u(40) + (clockShown ? u(32) : 0);
-    float band = u(4), headH = u(46);
+    float band = clockShown ? 0 : u(4), headH = u(46);
     float footH = more ? u(30) : u(8);
     float h = band + headH + (rows.empty() ? rowH : rows.size() * rowH) + footH;
     rect(x, y, w, h, kNight0, kPlateA);
-    stripe(x, y, w, band);
+    if (band > 0) stripe(x, y, w, band);
     float ty = y + band;
     text(title, x + pad, ty + u(7), u(26), BLACK_IT, kSand, 1, 0, false);
     // The key, as a small chip at the right end, and the count before it.
@@ -1254,9 +1254,12 @@ inline void gameClockBadge(const std::string& value, const std::string& local) {
     const float w = u(430), h = u(32), x = W - u(24) - w, y = u(40), pad = u(14);
     const float labelSize = u(14), size = u(20);
     rect(x, y, w, h, kNight0, kPlateA);
-    rect(x, y, u(3), h, kAqua, 1);
-    float tx = x + pad, labelY = y + (h - labelSize * 1.2f) / 2, valueY = y + (h - size * 1.25f) / 2;
-    tx += text("GAME", tx, labelY, labelSize, XBOLD, kAqua, 1, 0, false, 100) + u(10);
+    stripe(x, y, w, u(4));
+    rect(x + pad, y + h - u(1), w - 2 * pad, std::max(1.0f, u(1)), kMist, 0.24f);
+    rect(x + w / 2 - u(7), y + u(11), std::max(1.0f, u(1)), u(13), kMist, 0.35f);
+    float tx = x + pad, labelY = y + u(4) + (h - u(4) - labelSize * 1.2f) / 2;
+    float valueY = y + u(4) + (h - u(4) - size * 1.25f) / 2;
+    tx += text("GAME", tx, labelY, labelSize, XBOLD, kMist, 1, 0, false, 100) + u(10);
     plain(value, tx, valueY, size, kSand, 1);
     tx = x + w / 2;
     tx += text("LOCAL", tx, labelY, labelSize, XBOLD, kMist, 1, 0, false, 100) + u(10);
