@@ -302,8 +302,8 @@ std::vector<Opt>& opts() {
                        &ui::s.leadMs, numbers({-100, -67, -33, 0, 17, 33, 50, 67, 100, 133}, msLabel)));
     o.push_back(toggle("players_list", "Interface", "Player list", "Top right; its key shows and hides it.", &ui::s.list,
                        [](bool on) { if (on) ui::g_listShown = true; }));
-    o.push_back(toggle("game_clock", "Interface", "In-game clock",
-                       "Show the game's time, not your computer's clock.", &ui::s.gameClock));
+    o.push_back(toggle("game_clock", "Interface", "Game and local time",
+                       "Show the game time and your computer's local time.", &ui::s.gameClock));
     o.push_back(toggle("notices", "Interface", "Notices", "When the link drops or comes back, and for drops.",
                        &ui::s.notices));
     o.push_back(toggle("chat", "Interface", "Text chat", "Off: no chat lines and Enter does nothing.", &ui::g_chatOn));

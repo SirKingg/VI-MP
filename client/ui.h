@@ -517,7 +517,7 @@ void badge(uint64_t now) {
 // rm null: a player in the server but out of our range (roster.h).
 struct Row { uint16_t id; std::string name; float dist; const Remote* rm; };
 
-void playerList(const std::vector<Row>& rows, bool meValid) {
+void playerList(const std::vector<Row>& rows, bool meValid, bool clockShown) {
     if (!s.list || !g_listShown || g_srvUi.part[serverui::kPlayers]) return;
     std::vector<kit::RowView> out;
     if (meValid && g_myId >= 0) {
@@ -563,7 +563,7 @@ void playerList(const std::vector<Row>& rows, bool meValid) {
     if (g_rosterOn) snprintf(sum, sizeof sum, "%zu online · %zu near", g_roster.size(), inRange);
     else snprintf(sum, sizeof sum, "%zu near", inRange);
     snprintf(key, sizeof key, "F%d", s.listKey - VK_F1 + 1);
-    kit::playerList(out, rows.size() - n, "PLAYERS", sum, key);
+    kit::playerList(out, rows.size() - n, "PLAYERS", sum, key, clockShown);
 }
 
 // ---- text chat ------------------------------------------------------------------------------------------
@@ -1041,8 +1041,16 @@ int draw(Ped me, bool meValid, uint64_t now) {
             for (auto& [d2, id] : order) tag(id, g_remotes[id], mePos, cam, now);
     }
 
+    const bool joining = joinScreenOpen(me, meValid, now);
+    bool clockShown = false;
+    if (s.gameClock && gameclock::shouldDisplay(joining, g_pauseHud, g_myId >= 0, meValid,
+                                                DLC::GET_IS_LOADING_SCREEN_ACTIVE(), g_srvUi.part[serverui::kClock])) {
+        g_gameClock.update(CLOCK::GET_CLOCK_HOURS(), CLOCK::GET_CLOCK_MINUTES());
+        clockShown = !g_gameClock.value.empty();
+    }
     if (!g_pauseHud) {
-        playerList(rows, meValid);
+        if (clockShown) kit::gameClockBadge(g_gameClock.value, kit::clockStamp());
+        playerList(rows, meValid, clockShown);
         kit::notices();
     }
     if (g_typing) {
@@ -1078,12 +1086,6 @@ int draw(Ped me, bool meValid, uint64_t now) {
         lv.frac = g_lost.frac(now, count);
         lv.quitting = g_cfg.connLostQuit;
         kit::lostBox(lv);
-    }
-    const bool joining = joinScreenOpen(me, meValid, now);
-    if (s.gameClock && gameclock::shouldDisplay(joining, g_pauseHud, g_myId >= 0, meValid,
-                                                DLC::GET_IS_LOADING_SCREEN_ACTIVE(), g_srvUi.part[serverui::kClock])) {
-        g_gameClock.update(CLOCK::GET_CLOCK_HOURS(), CLOCK::GET_CLOCK_MINUTES());
-        if (!g_gameClock.value.empty()) kit::gameClockBadge(g_gameClock.value);
     }
     if (joining) drawJoinScreen(me, meValid, now);
     else if (!g_pauseHud || g_link != 1) badge(now);  // a link that is not well shows under the menu too

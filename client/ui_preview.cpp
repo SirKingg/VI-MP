@@ -7,7 +7,7 @@
 // 5 voice (we talk, two others talk), 6 the menu's voice rows, 7 voice problems (no reply, silent microphone),
 // 8 waiting on playerConnecting, 9 refused with a long reason, 10 the menu's debug page (more rows than fit: scrolled),
 // 11 voice as the corner loudspeaker (we talk, two others talk), 12 the loudspeaker quiet, 15 the connection-lost box
-// (counting down), 16 the same once disconnected.
+// (counting down), 16 the same once disconnected, 17 the clock without the list, 18 the list without the clock.
 //
 // VIMP_PREVIEW_THEME=<theme.json> draws it in a player's theme (personal.h), as the game would.
 #include <windows.h>
@@ -114,7 +114,8 @@ int wmain(int argc, wchar_t** argv) {
                 // In the server, out of range (roster.h): no distance, health or state.
                 {"Nico", "far", kMist2, false, false, -1, -1, false, true}, {"Vale", "far", kMist2, false, false, -1, -1, false, true}};
             rows[1].admin = true;
-            playerList(rows, 42, "PLAYERS", "50 online · 5 near", "F3");
+            gameClockBadge("21:30", "13:45");
+            playerList(rows, 42, "PLAYERS", "50 online · 5 near", "F3", true);
             if (pass == 0) {
                 g_notices.clear(); g_chat.clear();
                 notify("", "Unstable connection · 212 ms", kWarn);
@@ -128,6 +129,10 @@ int wmain(int argc, wchar_t** argv) {
             notices();
             chat(true, "give me 2 min");
             badge({1, "Leonida Roleplay", "Alex", "", 38});
+        } else if (scene == 17) {
+            gameClockBadge("09:07", "18:42");
+        } else if (scene == 18) {
+            playerList({{"Alex", "you", kSun, false, true, 1.0f, -1}}, 0, "PLAYERS", "0 near", "F3");
         } else if (scene == 4) {
             // The settings menu (settings.h) over the badge and the list.
             playerList({{"Alex", "you", kSun, false, true, 1.0f, -1}}, 0, "PLAYERS", "0 near", "F3");

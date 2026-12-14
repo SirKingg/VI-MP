@@ -532,8 +532,8 @@ struct RowView {
 };
 
 inline void playerList(const std::vector<RowView>& rows, size_t more, const std::string& title, const std::string& summary,
-                       const std::string& keyName) {
-    float w = u(430), pad = u(14), rowH = u(31), x = W - u(24) - w, y = u(40);
+                       const std::string& keyName, bool clockShown = false) {
+    float w = u(430), pad = u(14), rowH = u(31), x = W - u(24) - w, y = u(40) + (clockShown ? u(32) : 0);
     float band = u(4), headH = u(46);
     float footH = more ? u(30) : u(8);
     float h = band + headH + (rows.empty() ? rowH : rows.size() * rowH) + footH;
@@ -1249,15 +1249,18 @@ inline void fpsBadge(int fps) {
     text("FPS", x + u(14) + nw + u(8), y + (h - u(13) * 1.2f) / 2 + u(1), u(13), XBOLD, kMist, 1, 0, false, 100);
 }
 
-// The game's shared clock, top centre below the optional FPS badge.
-inline void gameClockBadge(const std::string& value) {
-    const float h = u(28), labelSize = u(12), size = u(18);
-    const float labelW = measure("GAME", labelSize, XBOLD, 100), valueW = plainMeasure(value, size);
-    const float w = labelW + valueW + u(32) + lean(h), x = std::round((W - w) / 2), y = u(52);
-    plate(x, y, w, h, kNight0, 0.82f);
+// The game's effective clock, aligned with the player list even when the list is hidden.
+inline void gameClockBadge(const std::string& value, const std::string& local) {
+    const float w = u(430), h = u(32), x = W - u(24) - w, y = u(40), pad = u(14);
+    const float labelSize = u(14), size = u(20);
+    rect(x, y, w, h, kNight0, kPlateA);
     rect(x, y, u(3), h, kAqua, 1);
-    text("GAME", x + u(12), y + (h - labelSize * 1.2f) / 2, labelSize, XBOLD, kAqua, 1, 0, false, 100);
-    plain(value, x + u(12) + labelW + u(8), y + (h - size * 1.25f) / 2, size, kSand, 1);
+    float tx = x + pad, labelY = y + (h - labelSize * 1.2f) / 2, valueY = y + (h - size * 1.25f) / 2;
+    tx += text("GAME", tx, labelY, labelSize, XBOLD, kAqua, 1, 0, false, 100) + u(10);
+    plain(value, tx, valueY, size, kSand, 1);
+    tx = x + w / 2;
+    tx += text("LOCAL", tx, labelY, labelSize, XBOLD, kMist, 1, 0, false, 100) + u(10);
+    plain(local, tx, valueY, size, kSand, 1);
 }
 
 // A level meter, segments lit from the left: green, then amber, then red; `mark` is a tick (-1: none).

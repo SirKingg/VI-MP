@@ -18,6 +18,10 @@ UI, and images, so `ui_kit.h` draws each string in Barlow Condensed into a textu
   is out of range, so yours knows only their name). The header counts them: `8 online · 3 near`. F3 shows and hides
   it. The server sends the whole list (`KIND_PLAYERS`, [PROTOCOL.md](PROTOCOL.md)); with an older server the list has
   the players in range only, as before.
+- **Game clock**, above and aligned with the player list: the effective in-game time and the PC's local time,
+  read locally and never sent to the server. Its visibility is independent of the list, including when F3 or the
+  server hides the list; `game_clock` and the server's clock override control both times. It is hidden while joining,
+  loading, paused or outside the world.
 - **Notices**, top left: "Connected to", "Lost the connection to the server", "The server refused the connection",
   and the ones of `/car` and weapon drops. They also go to `vimp.log` as `ui: ...`. Players coming into range or
   going out of it get none (until 2026-12-12 they did, "X is near" and "X left", and a player 300 m away seemed to
@@ -59,7 +63,7 @@ without a native that is not tested yet.
 |---|---|---|
 | `tag_range` | 150 | metres up to which tags show |
 | `players_list` | 1 | 0: no list |
-| `game_clock` | 1 | 0: no in-game clock; shows the game's effective time |
+| `game_clock` | 1 | 0: no clock bar; shows the game's effective time and the PC's local time |
 | `players_key` | F3 | key for the list (F4 to F10 belong to larp and ViceHook; F11 is the debug panel) |
 | `notices` | 1 | 0: no notices |
 | `ui_scale` | 1 | everything bigger or smaller (0.5 to 3) |
@@ -82,7 +86,7 @@ without a native that is not tested yet.
 
 `build\client\Release\ui_preview.exe <background.jpg> <out.png>` draws every part with sample players over an image;
 scene 4 (`ui_preview <in> <out> 1920 1080 4`) draws the settings menu, scenes 15 and 16 the connection-lost box (counting
-down, then disconnected).
+down, then disconnected), 17 the clock without the player list, and 18 the player list without the clock.
 With `VIMP_PREVIEW_THEME=<theme.json>` it draws them in a player's theme (a `theme` resource), as the game would: the
 pictures of the official themes on resources.vimp.app are made this way.
 `vimp-bot --names Lucia,Mateo,Sofia --showcase` puts three bots on a server to look at in game: one loses health and
