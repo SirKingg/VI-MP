@@ -184,6 +184,13 @@ static void boardTests() {
 }
 
 static void seatTests() {
+    CHECK(entrySeat(-1, 0) == 0);
+    CHECK(entrySeat(-1, 2) == 2);
+    CHECK(entrySeat(1, 0) == 0);
+    CHECK(entrySeat(-1, -3) == -1);
+    CHECK(entrySeat(2, -1) == 2);
+    CHECK(entrySeat(0, 15) == 0);
+    CHECK(entrySeat(-1, 14) == 14);
     CHECK(firstFreeSeat({false, false, false, false}) == -1);
     CHECK(firstFreeSeat({true, false, true, false}) == 0);
     CHECK(firstFreeSeat({true, true, true, false}) == 2);

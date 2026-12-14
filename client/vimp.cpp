@@ -371,6 +371,7 @@ void shield(uint16_t net, uint64_t until);
 Entity personOf(uint16_t net);
 }  // namespace npcsync
 namespace passenger {
+int requestedSeat(Vehicle v, uint64_t now);
 int reportSeat(Vehicle v, int seat);
 }
 namespace carry {
@@ -2028,6 +2029,7 @@ void seatStep(Ped me, uint64_t now) {
         return;
     }
     enterWatch(me, now, v, seat, inCar);
+    seat = anim::entrySeat(seat, passenger::requestedSeat(v, now));
     if (g_jacked.due) {
         g_jacked.due = false;
         Vehicle mine = vehicleFor(g_jacked.net);
