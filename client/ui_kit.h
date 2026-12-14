@@ -298,7 +298,7 @@ inline float lean(float h) { return std::round(h * 0.2126f); }
 
 inline std::map<uint64_t, int> g_shapes;
 
-// kind 0: a parallelogram w x h. kind 1: the slanted right end of a plate (a triangle lean(h) wide).
+// kind 0: parallelogram; kind 1: slanted plate end; kind 2: admin crown.
 inline int shapeTex(int kind, int w, int h, uint32_t rgb) {
     uint64_t k = (static_cast<uint64_t>(kind) << 60) | (static_cast<uint64_t>(w & 0xFFFF) << 40) |
                  (static_cast<uint64_t>(h & 0xFFFF) << 24) | rgb;
@@ -315,9 +315,16 @@ inline int shapeTex(int kind, int w, int h, uint32_t rgb) {
     if (kind == 0) {
         Gdiplus::PointF p[4] = {{l, 0}, {fw, 0}, {fw - l, fh}, {0, fh}};
         g.FillPolygon(&ink, p, 4);
-    } else {
+    } else if (kind == 1) {
         Gdiplus::PointF p[3] = {{0, 0}, {fw, 0}, {0, fh}};
         g.FillPolygon(&ink, p, 3);
+    } else {
+        Gdiplus::PointF p[7] = {{fw * 0.04f, fh * 0.20f}, {fw * 0.28f, fh * 0.43f},
+                                {fw * 0.50f, fh * 0.06f}, {fw * 0.72f, fh * 0.43f},
+                                {fw * 0.96f, fh * 0.20f}, {fw * 0.85f, fh * 0.73f},
+                                {fw * 0.15f, fh * 0.73f}};
+        g.FillPolygon(&ink, p, 7);
+        g.FillRectangle(&ink, fw * 0.15f, fh * 0.80f, fw * 0.70f, fh * 0.13f);
     }
     return g_shapes[k] = publish(bmp);
 }
@@ -441,6 +448,13 @@ struct TagView {
 };
 
 inline void crown(float x, float y, float size, float a) {
+    if (size <= 0 || a <= 0.003f) return;
+    int px = static_cast<int>(std::round(size));
+    int id = shapeTex(2, px, px, kSun);
+    if (id >= 0) {
+        drawImage(id, std::round(x) / W, std::round(y) / H, static_cast<float>(px) / W, static_cast<float>(px) / H, a);
+        return;
+    }
     rect(x, y + size * 0.68f, size, size * 0.22f, kSun, a);
     rect(x + size * 0.12f, y + size * 0.35f, size * 0.76f, size * 0.35f, kSun, a);
     rect(x, y + size * 0.15f, size * 0.22f, size * 0.48f, kSun, a);
