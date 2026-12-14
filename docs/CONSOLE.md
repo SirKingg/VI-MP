@@ -21,6 +21,7 @@ typed.
 | `help [command]` | the commands and how to use them |
 | `clear` | empties the console |
 | `resmon [0 \| 1]` | shows or hides what each resource takes (see below) |
+| `clocktrace [stop]` | temporarily trace game-clock observations and synchronization corrections (see below) |
 | `settings` | the settings you can change here, with their values |
 | `cmdlist` | every command: the console's, the chat's, the client resources' and the server's |
 | `say <text>` | a chat line; `say /kick 3` is a server command |
@@ -37,6 +38,22 @@ went.
 **The rest.** The chat's own commands (`players`, `id`, `pos`, `tp`, `time`, `kill`, `ping`) work here without the
 slash. So do the commands the server's client scripts register (`RegisterCommand`). Anything else goes to the server
 as `/<line>`, as if typed in the chat.
+
+## Clock diagnostics
+
+`clocktrace` explicitly starts a read-only, 120-second trace; `clocktrace stop` ends it early. It is off by default.
+Reproduce the clock jump while it is active, then find `clock trace:` lines in the current `vimp*.log` beside
+`vimp.asi` (the startup line identifies the log name). They include monotonic timestamps, sampled game-minute
+changes, gaps in sampling, and each world-sync SET_CLOCK_TIME attempt and immediate readback, its server target,
+signed minute differences, scale, packet age, application interval, and force/frozen/drift causes. A positive signed
+difference is forward, using the shortest path around midnight; exactly 12 hours is treated as positive.
+The trace also stops if the clock cannot be read or returns an invalid hour or minute.
+
+Samples are 250 ms apart at best and do not prove what happened between them. The readback is immediate, can lag the
+native, and an unsuccessful apply can have partially completed. A correction near an observed jump supports but does
+not prove causation; other scripts or game logic can change the clock independently. Trace lines do not include
+coordinates, names or identifiers. The normal log can contain those and can be transmitted when server logging is
+enabled: review and share only relevant `clock trace:` lines, and check the server's logging policy before starting.
 
 ## resmon
 

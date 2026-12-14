@@ -7053,6 +7053,7 @@ void tickBody() {
     newcars::step(now);
     vsync::step(me, now);
     boom::step(me, now);
+    if (wsync::g_trace.active) wsync::traceStep(nowMs());
     wsync::step(now);
     osync::step(me, now);
     csync::step(me, now);

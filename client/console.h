@@ -297,6 +297,7 @@ void run(const std::string& raw, uint64_t now) {
         if (cmd == "help") help(w);
         else if (cmd == "clear") { g_conLog.clear(); g_scroll = 0; }
         else if (cmd == "respawntrace") gamescripts::traceCommand(w, now);
+        else if (cmd == "clocktrace") wsync::traceCommand(w, now);
         else if (cmd == "respawnblock") gamescripts::blockCommand(w, now);
         else if (cmd == "resmon") resmonCommand(w);
         else if (cmd == "settings") {

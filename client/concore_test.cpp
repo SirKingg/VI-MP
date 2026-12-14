@@ -54,6 +54,8 @@ int main() {
         check(trace && trace->kind == BUILTIN && trace->allowed(false) && trace->allowed(true),
               "exact F8 respawntrace lookup is allowed with and without debug");
         check(!find("respawntrac") && !find("respawntrace stop"), "lookup requires the exact command word");
+        const Spec* clock = find("clocktrace");
+        check(clock && clock->kind == BUILTIN && clock->allowed(false), "clocktrace is opt-in without debug");
         check(find("scripts") && !find("scripts")->allowed(false) && find("scripts")->allowed(true),
               "scripts still requires debug, unlike respawntrace");
         const Spec* block = find("respawnblock");

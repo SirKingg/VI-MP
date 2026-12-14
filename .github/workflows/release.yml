@@ -146,7 +146,7 @@ jobs:
         run: |
           cmake -S client -B build/client -A x64 "-DVICEHOOK_DIR=$env:VICEHOOK_DIR"
           if ($LASTEXITCODE) { throw 'vimp.asi configure failed' }
-          cmake --build build/client --config Release --target vimp anim_test respawntrace_test respawnblock_test concore_test gameclock_test serverui_test
+          cmake --build build/client --config Release --target vimp anim_test respawntrace_test respawnblock_test concore_test gameclock_test clocktrace_test worldsync_trace_test serverui_test
           if ($LASTEXITCODE) { throw 'vimp.asi or client test build failed' }
           & ./build/client/Release/anim_test.exe
           if ($LASTEXITCODE) { throw 'animation tests failed' }
@@ -158,6 +158,10 @@ jobs:
           if ($LASTEXITCODE) { throw 'console command tests failed' }
           & ./build/client/Release/gameclock_test.exe
           if ($LASTEXITCODE) { throw 'game clock tests failed' }
+          & ./build/client/Release/clocktrace_test.exe
+          if ($LASTEXITCODE) { throw 'clock trace tests failed' }
+          & ./build/client/Release/worldsync_trace_test.exe
+          if ($LASTEXITCODE) { throw 'world sync trace tests failed' }
           & ./build/client/Release/serverui_test.exe
           if ($LASTEXITCODE) { throw 'server UI tests failed' }
 

@@ -180,6 +180,11 @@ target_compile_options(pausecalc_test PRIVATE /W4 /EHsc /utf-8)
 add_executable(gameclock_test gameclock_test.cpp)
 target_compile_options(gameclock_test PRIVATE /W4 /EHsc /utf-8)
 
+add_executable(clocktrace_test clocktrace_test.cpp)
+target_compile_options(clocktrace_test PRIVATE /W4 /EHsc /utf-8)
+add_executable(worldsync_trace_test worldsync_trace_test.cpp)
+target_compile_options(worldsync_trace_test PRIVATE /W4 /EHsc /utf-8)
+
 # pads_test: the one-controller-per-game filter (pads.h) on this program's own XInput imports, no game.
 add_executable(pads_test pads_test.cpp)
 target_compile_options(pads_test PRIVATE /W4 /EHsc /utf-8)

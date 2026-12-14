@@ -8,6 +8,7 @@
 // (SET_CURR_WEATHER_STATE, each frame), else at once. A resource that sets the time or weather itself
 // (vimp-timeweather, the trainer) wins: while one did in the last 10 s, this sets nothing.
 #pragma once
+#include "clocktrace.h"
 
 namespace wsync {
 
@@ -37,6 +38,7 @@ struct Blend {
 // Counters for the minute's line.
 uint64_t g_sumAt = 0;
 int g_clockSets = 0, g_weatherChanges = 0, g_yields = 0;
+clocktrace::Trace g_trace;
 
 void hello() {
     if (g_cfg.worldSync) sendBlob(KIND_HELLO_WORLD, {});
@@ -120,6 +122,44 @@ bool clockNow(int& h, int& m) {
     } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
 
+void traceCommand(const std::vector<std::string>& words, uint64_t now) {
+    if (words.size() == 1) {
+        g_trace.start(now);
+        logf("clock trace: started monotonic=%llu ms; maximum 120 s, sampled every 250 ms",
+             (unsigned long long)now);
+        kit::chatLine("clock trace", "started for 120 s; stop with clocktrace stop", kit::kSun);
+    } else if (words.size() == 2 && words[1] == "stop") {
+        if (g_trace.active) logf("clock trace: stopped monotonic=%llu ms", (unsigned long long)now);
+        g_trace.stop();
+        kit::chatLine("clock trace", "stopped", kit::kSun);
+    } else {
+        kit::chatLine("clock trace", "usage: clocktrace [stop]", kit::kSun);
+    }
+}
+
+void traceStep(uint64_t now) {
+    if (!g_trace.due(now)) return;
+    if (g_trace.expired(now)) {
+        g_trace.stop();
+        logf("clock trace: expired monotonic=%llu ms", (unsigned long long)now);
+        return;
+    }
+    int h = 0, m = 0;
+    if (!clockNow(h, m) || h < 0 || h > 23 || m < 0 || m > 59) {
+        g_trace.stop();
+        logf("clock trace: stopped monotonic=%llu ms; clock read failed or invalid", (unsigned long long)now);
+        return;
+    }
+    auto sample = g_trace.observe(now, h * 60 + m);
+    if (sample.gap)
+        logf("clock trace: monotonic=%llu ms unobserved gap=%llu ms", (unsigned long long)now,
+             (unsigned long long)sample.gapMs);
+    if (sample.first || sample.changed)
+        logf("clock trace: monotonic=%llu ms observed=%02d:%02d previous=%02d:%02d delta=%+d min%s",
+             (unsigned long long)now, h, m, sample.previous / 60, sample.previous % 60, sample.change,
+             sample.first ? " (first sample; no previous)" : sample.gap ? " (gap; change unobserved)" : "");
+}
+
 void off(const char* what) {
     g_broken = true;
     logf("world: off: %s failed (guarded)", what);
@@ -150,6 +190,7 @@ void step(uint64_t now) {
         }
     }
     if (g_appliedAt && now - g_appliedAt < 1000) return;
+    const uint64_t previousApply = g_appliedAt;
     g_appliedAt = now;
     if (scripts::worldTouchedAgoMs() < kYieldMs) {
         if (!g_yielded) {
@@ -178,7 +219,30 @@ void step(uint64_t now) {
         if (diff > 720) diff = 1440 - diff;
         bool frozen = g_w.msPerMinute == 0;
         bool setClock = g_force || frozen || diff >= 2;
-        if (!applyClock(h, m, s, setClock, frozen, g_w.msPerMinute)) return off("a clock native");
+        const uint64_t traceAt = g_trace.active ? nowMs() : now;
+        const bool tracing = g_trace.active && !g_trace.expired(traceAt) && setClock;
+        if (tracing)
+            logf("clock trace: monotonic=%llu ms SET_CLOCK_TIME attempt before=%02d:%02d target=%02d:%02d:%02d "
+                 "target_minus_before=%+d min force=%d frozen=%d drift_ge_2=%d scale=%u ms/game_min "
+                 "world_age_at_tick=%llu ms apply_interval=%s%llu ms",
+                 (unsigned long long)traceAt, gh, gm, h, m, s, clocktrace::delta(gh * 60 + gm, h * 60 + m),
+                 (int)g_force, (int)frozen, (int)(diff >= 2), g_w.msPerMinute,
+                 (unsigned long long)(now - g_w.at), previousApply ? "" : "unknown/",
+                 (unsigned long long)(previousApply ? now - previousApply : 0));
+        bool applied = applyClock(h, m, s, setClock, frozen, g_w.msPerMinute);
+        if (tracing) {
+            int ah = 0, am = 0;
+            if (clockNow(ah, am) && ah >= 0 && ah <= 23 && am >= 0 && am <= 59)
+                logf("clock trace: monotonic=%llu ms SET_CLOCK_TIME result apply_ok=%d after=%02d:%02d "
+                     "after_minus_before=%+d min target_minus_after=%+d min (immediate read)",
+                     (unsigned long long)nowMs(), (int)applied, ah, am,
+                     clocktrace::delta(gh * 60 + gm, ah * 60 + am),
+                     clocktrace::delta(ah * 60 + am, h * 60 + m));
+            else
+                logf("clock trace: monotonic=%llu ms SET_CLOCK_TIME result apply_ok=%d after=unavailable",
+                     (unsigned long long)nowMs(), (int)applied);
+        }
+        if (!applied) return off("a clock native");
         if (setClock && !frozen) ++g_clockSets;
         if (setClock && !frozen && (g_force || diff >= 5)) logf("world: clock set to %02d:%02d (it was %02d:%02d)", h, m, gh, gm);
         g_paused = frozen;
