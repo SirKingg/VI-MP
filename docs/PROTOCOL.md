@@ -151,8 +151,12 @@ as 60000 ms a minute), or none (`off`, flags bit 1). The weather (`vimp_weather`
 every `vimp_weather_cycle` minutes ("am_sunny:30, am_clouds:10, am_rain": id and weight; in order, or at random by
 weight and never the same twice with `vimp_weather_random`), or none. Every one of them may change while the server
 runs (SetConvar), and the console commands worldtime HH:MM, worldweather <id|none|auto> (a hand pick stops the
-cycle; auto starts it again) and worldscale <ms> change them too (not `time` and `weather`: vimp-timeweather
-registers those). A client that sends HELLO_WORLD (39) is sent WORLD (40) at once, every 30 s and on each change.
+cycle; auto starts it again) and worldscale <ms> change them too. With world sync on, `/time HH[:MM]` (or
+`day`, `night`, `dawn`, `dusk`) changes the server clock and requires ACE `command.time` (included in
+`add_ace group.admin command allow`); `/time` shows the server clock. A resource registering `time` takes
+precedence and applies its own permissions; the builtin is not advertised when world sync is off. Official 0.3.0
+clients route `/time` to the server when they can read its command list from `/info.json`; otherwise they may
+run their old local command instead. A client that sends HELLO_WORLD (39) is sent WORLD (40) at once, every 30 s and on each change.
 Once a second it sets its clock when it is 2 minutes or more off (or stands still) and says the weather again; a new
 weather comes in over `vimp_weather_blend` seconds (SET_CURR_WEATHER_STATE each frame; 0, or a 10-byte WORLD from an
 earlier server: at once). A resource that sets the time or weather itself (vimp-timeweather, a trainer:

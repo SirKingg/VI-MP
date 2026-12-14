@@ -853,6 +853,7 @@ struct ChatLine {
     // chatBox's rows for this line, kept until the width or the size changes.
     std::vector<std::string> rows;
     float rowsW = -1, rowsSize = -1;
+    bool admin = false;
 };
 inline std::deque<ChatLine> g_chat;
 constexpr uint64_t kChatMs = 14000;
@@ -877,8 +878,9 @@ inline void chatPush(ChatLine l) {
     g_chat.push_back(std::move(l));
 }
 
-inline void chatLine(const std::string& name, const std::string& body, uint32_t colour) {
+inline void chatLine(const std::string& name, const std::string& body, uint32_t colour, bool admin = false) {
     ChatLine l{name, body, colour, g_now};
+    l.admin = !name.empty() && admin;
     l.kind = name.empty() ? CHAT_SYSTEM : CHAT_PLAYER;
     // "/me waves" from a player: drawn as "* Name waves" (the classic look shows the line as it came).
     if (!name.empty() && body.size() > 4 && (body[0] == '/') && (body[1] == 'm' || body[1] == 'M') &&
@@ -966,12 +968,17 @@ inline void chat(bool typing, const std::string& entry) {
         if (!typing && age > kChatMs) break;
         float a = typing || age < kChatMs - 1000 ? 1.0f : (kChatMs - age) / 1000.0f;
         bool sys = it->name.empty();
-        float wN = sys ? 0 : measure(it->name, size, XBOLD, 15) + measure(" ", size, SEMI);
+        float crownW = it->admin ? size : 0;
+        float wN = sys ? 0 : crownW + measure(it->name, size, XBOLD, 15) + measure(" ", size, SEMI);
         float bodySize = std::round(size * 0.86f);
         float wB = sys ? measure(it->body, size, BLACK_IT, 0) : plainMeasure(it->body, bodySize);
         rect(x, y, u(10) + wN + wB + u(10), lineH - u(2), kNight0, 0.5f * a);
         float tx = x + u(10), ty = y + (lineH - u(2) - size * 1.2f) / 2;
-        if (!sys) { text(it->name, tx, ty, size, XBOLD, it->colour, a, 0, true, 15); tx += wN; }
+        if (!sys) {
+            if (it->admin) crown(tx, y + (lineH - u(2) - size * 0.75f) / 2, size * 0.75f, a);
+            text(it->name, tx + crownW, ty, size, XBOLD, it->colour, a, 0, true, 15);
+            tx += wN;
+        }
         if (sys) text(it->body, tx, ty, size, BLACK_IT, kMist, a, 0, true, 0);
         else plain(it->body, tx, ty + u(1), bodySize, kSand, a);
         y -= lineH;
@@ -1166,6 +1173,8 @@ inline void chatBox(const ChatView& v) {
         if (l.kind == CHAT_PLAYER) headW = measure(head, size, XBOLD, 15) + u(8);
         else if (l.kind == CHAT_ME) head = "* " + l.name, headW = measure(head, size, XBOLD, 15) + u(8);
         else if (l.kind == CHAT_NOTE) head = upper(l.name), headW = measure(head, u(14), XBOLD, 100) + u(16) + lean(u(18)) + u(8);
+        const float crownW = l.admin ? size : 0;
+        headW += crownW;
         const std::string& said = l.kind == CHAT_ME ? l.body.substr(std::min(l.body.size(), l.body.find_first_not_of(' ', 4))) : l.body;
         if (l.rowsW != maxW || l.rowsSize != body || l.rows.empty()) {
             l.rows = plainWrap(said, body, std::max(u(80), maxW - stampW - headW - u(16)), maxW - indent - u(16));
@@ -1190,7 +1199,8 @@ inline void chatBox(const ChatView& v) {
                     tx += stampW;
                 }
                 if (l.kind == CHAT_PLAYER || l.kind == CHAT_ME) {
-                    text(head, tx, ty, size, XBOLD, l.colour, a, 0, true, 15);
+                    if (l.admin) crown(tx, y + (rowH - u(2) - size * 0.75f) / 2, size * 0.75f, a);
+                    text(head, tx + crownW, ty, size, XBOLD, l.colour, a, 0, true, 15);
                     tx += headW;
                 } else if (l.kind == CHAT_NOTE) {
                     float cw = headW - u(8), ch = u(18);

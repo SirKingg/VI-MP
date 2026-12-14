@@ -50,6 +50,13 @@ inline bool parse(const std::vector<uint8_t>& b, std::map<uint16_t, std::string>
     return true;
 }
 
+// Snapshot at receipt: never attach a later occupant's badge to an older chat line.
+inline bool chatAdmin(uint16_t id, const std::string& name, const std::map<uint16_t, std::string>& players,
+                      const std::set<uint16_t>& admins) {
+    auto it = players.find(id);
+    return id != 0 && it != players.end() && it->second == name && admins.count(id) != 0;
+}
+
 // One line of the list. `dist` < 0: no distance (its copy is not made yet, or it is far); `inRange`: the game knows
 // it. (Not `near`/`far`: windows.h makes both words empty macros.)
 struct Entry {

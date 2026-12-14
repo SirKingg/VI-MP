@@ -2949,3 +2949,65 @@ fn games_are_told_the_servers_clock_and_weather() {
     w2.run(1000, |w| w.walk(b, at(0.0)));
     assert!(!w2.cl[b].blobs.iter().any(|(k, _)| *k == blob::KIND_WORLD));
 }
+
+#[test]
+fn time_command_is_authorized_and_updates_both_world_subscribers() {
+    use vimp_proto::blob;
+    use vimp_server::{admin, script::{Out, Runtime}, ScriptIn};
+    let mut w = World::new(Conditions::PERFECT, 81);
+    let a = w.add("Ana");
+    let b = w.add("Bo");
+    w.run(500, |_| {});
+    for i in [a, b] { w.cl[i].send_blob(blob::KIND_HELLO_WORLD, &[]); }
+    w.run(500, |_| {});
+    let mut rt = Runtime::new(Default::default());
+    rt.player_joined(w.id(a), "Ana", "127.0.0.1:1", None);
+    rt.player_joined(w.id(b), "Bo", "127.0.0.1:2", None);
+    assert!(rt.command("add_ace group.admin command allow", 0));
+    assert!(rt.command(&format!("add_principal player.{} group.admin", w.id(a)), 0));
+    rt.take_out();
+    w.core.take_script_in();
+
+    let run = |w: &mut World, rt: &mut Runtime, src: u16, line: &str| -> Vec<String> {
+        assert!(rt.command(line, src));
+        rt.take_out().into_iter().filter_map(|out| match out {
+            Out::Admin { words, by, allowed, .. } => Some(if allowed {
+                admin::run(&mut w.core, &words, &by).join("\n")
+            } else {
+                format!("Access denied for command {}.", words[0])
+            }),
+            _ => None,
+        }).collect()
+    };
+    let aid = w.id(a);
+    let bid = w.id(b);
+    assert!(w.core.chat_commands().contains(&"time".to_string()));
+    w.cl[a].send_blob(blob::KIND_CHAT, b"/time 21:30");
+    w.run(300, |_| {});
+    let commands = w.core.take_script_in();
+    assert!(commands.contains(&ScriptIn::Command { from: aid, line: "/time 21:30".into() }));
+    let unchanged = w.core.clock.time(w.core.now());
+    assert!(run(&mut w, &mut rt, bid, "/time 22:00")[0].contains("Access denied"));
+    assert_eq!(w.core.clock.time(w.core.now()), unchanged);
+    let count = |w: &World, i: usize| w.cl[i].blobs.iter().filter(|(k, _)| *k == blob::KIND_WORLD).count();
+    let before = [count(&w, a), count(&w, b)];
+    assert!(run(&mut w, &mut rt, aid, "/time 21:30")[0].contains("21:30"));
+    w.run(300, |_| {});
+    for (i, old) in [(a, before[0]), (b, before[1])] {
+        let worlds: Vec<_> = w.cl[i].blobs.iter().filter(|(k, _)| *k == blob::KIND_WORLD)
+            .filter_map(|(_, data)| blob::read_world(data)).collect();
+        assert!(worlds.len() > old, "world update must not wait for periodic broadcast");
+        let world = worlds.last().unwrap();
+        assert_eq!((world.hour, world.minute), (21, 30));
+    }
+    for invalid in ["/time 24", "/time 12:60", "/time 12:", "/time -1", "/time 1:2:3", "/time 8 extra"] {
+        assert!(run(&mut w, &mut rt, aid, invalid)[0].contains("usage"), "{invalid}");
+    }
+    let now = w.core.clock.time(w.core.now()).unwrap();
+    assert_eq!((now.0, now.1), (21, 30));
+    assert!(run(&mut w, &mut rt, 0, "time dawn")[0].contains("06:00"));
+    assert!(run(&mut w, &mut rt, aid, "/time")[0].contains("06:00"));
+    w.core.cfg.world = false;
+    assert!(!w.core.chat_commands().contains(&"time".to_string()));
+    assert!(run(&mut w, &mut rt, 0, "time 12")[0].contains("off"));
+}

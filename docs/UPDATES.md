@@ -28,7 +28,7 @@ Testers pick Stable, Beta, or (on a test-channel build) Test in Settings > Updat
 The test binary asks only `SirKingg/VI-MP` for test releases. Its updater requires the release's `SHA256SUMS.txt`
 and `SHA256SUMS.txt.sig`; it verifies the Ed25519 signature over the exact manifest bytes and tag before it
 downloads the archive, then checks the archive SHA-256 before installation. Test archives must have a semver tag
-above the official `v0.3.0` base (the port uses `v0.3.1-test.2`). Drafts are not installable. Test builds and
+above the official `v0.3.0` base (the port uses `v0.3.1-test.3`). Drafts are not installable. Test builds and
 configurations are separate from the official Stable channel. The test release has no Setup installer: verify the
 ZIP before extracting it into a separate folder, then use its bootstrap.
 
@@ -39,8 +39,8 @@ its signature, then run `tools\test-channel.ps1` from a trusted source checkout.
 commit SHA independently as well; do not infer it from the tag being verified:
 
 ```powershell
-.\tools\test-channel.ps1 -Mode Verify -Tag v0.3.1-test.2 `
-  -Zip .\VI-MP-v0.3.1-test.2-windows-x64.zip `
+.\tools\test-channel.ps1 -Mode Verify -Tag v0.3.1-test.3 `
+  -Zip .\VI-MP-v0.3.1-test.3-windows-x64.zip `
   -Sums .\SHA256SUMS.txt -Signature .\SHA256SUMS.txt.sig `
   -PublicKeyHex <independently-confirmed-64-hex-character-key> `
   -ExpectedCommit <independently-confirmed-40-character-commit-sha>
@@ -55,8 +55,8 @@ file, verifies their provenance and hash, then signs locally with the existing D
 32-byte Ed25519 seed kept outside the repository:
 
 ```powershell
-.\tools\test-channel.ps1 -Mode Sign -Tag v0.3.1-test.2 `
-  -Zip .\VI-MP-v0.3.1-test.2-windows-x64.zip -Sums .\SHA256SUMS.txt `
+.\tools\test-channel.ps1 -Mode Sign -Tag v0.3.1-test.3 `
+  -Zip .\VI-MP-v0.3.1-test.3-windows-x64.zip -Sums .\SHA256SUMS.txt `
   -PublicKeyHex <independently-confirmed-public-key> `
   -ExpectedCommit <independently-confirmed-40-character-commit-sha> `
   -PrivateKey "$env:LOCALAPPDATA\VI-MP-TestSigning\SirKingg-VI-MP.dpapi"

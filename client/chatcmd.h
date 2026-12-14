@@ -32,7 +32,7 @@ inline const std::vector<Spec>& specs() {
         {"players", "", "who is in the server, with ids and distances", LOCAL},
         {"id", "", "your id and name in this server", LOCAL},
         {"pos", "", "where you are (copied to the clipboard)", LOCAL},
-        {"time", "[hh[:mm] | day | night]", "the clock, or set it (only in your game)", LOCAL},
+        {"time", "[hh[:mm] | day | night]", "the clock (server-wide when offered by the server, otherwise local)", LOCAL},
         {"kill", "", "your character dies (to respawn)", LOCAL},
         {"ping", "", "your ping to the server", LOCAL},
         {"fps", "", "frames a second; again: a counter on screen, on or off", LOCAL},

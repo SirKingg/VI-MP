@@ -968,7 +968,7 @@ void onChat(const std::vector<uint8_t>& b) {
     if (!str(at, name) || !str(at, line)) return;
     logf("chat: %s%s%s", name.empty() ? "(server)" : name.c_str(), ": ", line.c_str());
     if (!chatOn()) return;
-    kit::chatLine(from ? name : "", line, kit::nameColour(from));
+    kit::chatLine(from ? name : "", line, kit::nameColour(from), roster::chatAdmin(from, name, g_roster, g_admins));
 }
 
 // ---- every frame ---------------------------------------------------------------------------------------

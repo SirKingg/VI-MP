@@ -1,10 +1,30 @@
-//! The server's own commands to put players out: `kick`, `ban`, `unban`, `banlist`. From the
+//! The server's own moderation and world commands. From the
 //! console, or from a player or a resource with ACE `command.<name>` (script.rs checks it). A
 //! resource that registers a command of one of these names takes its place.
 
 use crate::Core;
 
-pub const COMMANDS: &[&str] = &["kick", "ban", "unban", "banlist", "worldtime", "worldweather", "worldscale"];
+pub const COMMANDS: &[&str] = &["kick", "ban", "unban", "banlist", "time", "worldtime", "worldweather", "worldscale"];
+
+fn chat_time(s: &str) -> Option<(u8, u8)> {
+    match s.to_ascii_lowercase().as_str() {
+        "day" | "noon" | "dia" => return Some((12, 0)),
+        "night" | "midnight" | "noche" => return Some((0, 0)),
+        "dawn" | "amanecer" => return Some((6, 0)),
+        "dusk" | "atardecer" => return Some((19, 0)),
+        _ => {}
+    }
+    let mut parts = s.split(':');
+    let hour = parts.next()?;
+    let minute = parts.next();
+    if parts.next().is_some() || hour.is_empty() || hour.len() > 2 || !hour.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    if minute.is_some_and(|m| m.is_empty() || m.len() > 2 || !m.bytes().all(|b| b.is_ascii_digit())) {
+        return None;
+    }
+    crate::world::Clock::parse_time(s)
+}
 
 /// Runs `words` (the command and its arguments) for `by`; the lines to answer with.
 pub fn run(core: &mut Core, words: &[String], by: &str) -> Vec<String> {
@@ -12,6 +32,22 @@ pub fn run(core: &mut Core, words: &[String], by: &str) -> Vec<String> {
     let player = |core: &Core, a: &String| a.parse::<u16>().ok().filter(|&id| core.known_name(id).is_some());
     match words.first().map(|w| w.to_ascii_lowercase()).as_deref() {
         // vimp_world: the clock and weather every game shows.
+        Some("time") => {
+            if !core.cfg.world {
+                return vec!["world sync is off; /time cannot change the server clock".into()];
+            }
+            if args.is_empty() {
+                return vec![match core.clock.time(core.now()) {
+                    Some((h, m, _)) => format!("server time: {h:02}:{m:02}"),
+                    None => "server clock is off; /time HH:MM enables it".into(),
+                }];
+            }
+            let Some((h, m)) = (args.len() == 1).then(|| chat_time(&args[0])).flatten() else {
+                return vec!["usage: time <HH[:MM] | day | night | dawn | dusk>".into()];
+            };
+            core.set_world_time(h, m);
+            vec![format!("server time set to {h:02}:{m:02} for world-sync clients")]
+        }
         Some("worldtime") => {
             let Some((h, m)) = args.first().and_then(|a| crate::world::Clock::parse_time(a)) else {
                 let now = match core.clock.time(core.now()) {

@@ -59,6 +59,22 @@ int main() {
         check(parse(players({{1, "Ana"}}), all, &admins) && admins.empty(), "older server clears unsupported badges");
     }
     {
+        std::map<uint16_t, std::string> all;
+        std::set<uint16_t> admins;
+        bool before = chatAdmin(7, "Ana", all, admins);
+        all[7] = "Ana";
+        admins.insert(7);
+        bool own = chatAdmin(7, "Ana", all, admins);
+        check(!before && own, "chat before roster remains unbadged; own message uses roster");
+        admins.clear();
+        check(own && !chatAdmin(7, "Ana", all, admins), "chat stores the badge at receipt across status changes");
+        all[7] = "Eva";
+        admins.insert(7);
+        check(!chatAdmin(7, "Ana", all, admins) && chatAdmin(7, "Eva", all, admins) && own,
+              "reused id cannot retroactively badge old messages");
+        check(!chatAdmin(0, "Eva", all, admins), "system messages never get a badge");
+    }
+    {
         // We are 1. Beto (2) is 40 m away, Carla (3) is in range with no copy yet, Dani (4) and ana (5) are far.
         std::map<uint16_t, std::string> all = names({{1, "Me"}, {2, "Beto"}, {3, "Carla"}, {4, "Dani"}, {5, "ana"}});
         std::vector<Entry> seen{{3, "", -1, false}, {2, "Beto", 40.0f, false}};

@@ -38,6 +38,7 @@ int main() {
         ServerChat own = s;
         own.commands.push_back("time");
         check(route("time", own) == TO_SERVER, "a server command with our name wins");
+        check(route("time", none) == RUN_HERE, "without server metadata time remains local");
 
         std::vector<Match> m = matches("p", s, false);
         bool players = false, passive = false, pvp = false;

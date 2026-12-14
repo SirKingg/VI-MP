@@ -2101,7 +2101,7 @@ impl Core {
         // "/kick 3", "/ban ..", "/players": a command of the server's or of a resource, not a line
         // for the others.
         let word = line.strip_prefix('/').and_then(|l| l.split_whitespace().next()).map(str::to_ascii_lowercase);
-        if word.is_some_and(|w| admin::COMMANDS.contains(&w.as_str()) || self.script_commands.contains(&w)) {
+        if word.is_some_and(|w| (admin::COMMANDS.contains(&w.as_str()) && (w != "time" || self.cfg.world)) || self.script_commands.contains(&w)) {
             self.script_in.push(ScriptIn::Command { from: id, line });
             return;
         }
@@ -2129,7 +2129,7 @@ impl Core {
         if self.cfg.pvp_commands {
             out.extend(["passive", "pvp", "team"].map(String::from));
         }
-        out.extend(admin::COMMANDS.iter().map(|c| c.to_string()));
+        out.extend(admin::COMMANDS.iter().filter(|&&c| c != "time" || self.cfg.world).map(|c| c.to_string()));
         let mut scripts: Vec<String> = self.script_commands.iter().filter(|c| !out.contains(c)).cloned().collect();
         scripts.sort();
         out.extend(scripts);
