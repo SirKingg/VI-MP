@@ -139,9 +139,11 @@ debug_key=F11
 ; Temporary respawn diagnosis: F8 then "respawntrace", before reproducing; it stops after 120 seconds
 ; or with "respawntrace stop". It logs sampled local state and script thread IDs/hashes, not positions or names.
 ; Loading, fades, the first 3 s after them and stalled game ticks are unobservable; sampling can miss short events.
-; It also logs read-only "signals" when they change: game clock against real time per second (stopped, slowed,
-; normal, fast; permille = game ms per real second), screen fading/faded, gameplay camera, player playing, ragdoll,
-; health. They only help date the death screen; they change nothing in the game.
+; It also logs read-only "signals" when they change: game clock against real time per second (stopped: did not
+; move at all; slowed: any advance under 90 %; normal; fast; unknown after a timer going back or a sampling gap;
+; permille = game ms per real second, -1 unknown), screen fading/faded, gameplay camera, player playing, ragdoll,
+; health. They change nothing in the game. None of them, the camera included, shows the death screen itself: they
+; only help bound when it may appear.
 ; Other existing vimp.log entries may contain personal or server information: review before sharing any excerpt.
 ; EXPERIMENT: F8 "respawnblock" arms an optional one-death attempt to end only thread hash F024C932.
 ; It can break respawn, missions or game state; never test on an original save. Use an isolated copy and back up first.

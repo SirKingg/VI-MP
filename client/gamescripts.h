@@ -94,7 +94,8 @@ bool walk(std::vector<std::pair<int, uint32_t>>& out, bool* truncated = nullptr)
     } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
 
-// Read-only signals that may date the death screen (slow motion, cameras, fades); all guarded, none required.
+// Read-only signals around a death (clock rate, camera, fades); all guarded, none required. None of them shows the
+// death screen itself: they only bound when it may appear.
 constexpr uint64_t kGameTimer = 0x582C0998B0981713ull;    // GET_GAME_TIMER
 constexpr uint64_t kFadingOut = 0x184772FFFD0C6410ull;    // IS_SCREEN_FADING_OUT
 constexpr uint64_t kFadingIn = 0x005D10DBF313339Cull;     // IS_SCREEN_FADING_IN

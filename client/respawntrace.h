@@ -54,7 +54,9 @@ struct Trace {
 };
 
 // Game clock (GET_GAME_TIMER) against our wall clock over windows of at least kClockWindow: tells a slowed
-// (slow motion), stopped (paused) or normal game while dead, which the screen state alone cannot.
+// (slow motion) or stopped (paused) game while dead, which the screen state alone cannot. Stopped means the game
+// clock did not move at all; any positive advance under 90 % is slowed. A timer going back or a gap between our
+// samples over kGap drops the rate to unknown and starts a new window, so a mean never spans an unobserved period.
 constexpr uint64_t kClockWindow = 1000;
 enum class Rate { Unknown, Stopped, Slowed, Normal, Fast };
 inline const char* rateName(Rate r) {
@@ -68,24 +70,27 @@ inline const char* rateName(Rate r) {
 }
 struct Clock {
     bool have = false;
-    uint64_t wall0 = 0;
-    int64_t game0 = 0;
+    uint64_t wall0 = 0, lastWall = 0;
+    int64_t game0 = 0, lastGame = 0;
     Rate rate = Rate::Unknown;
-    int permille = -1;  // game ms per 1000 wall ms over the last window (-1: none yet)
+    int permille = -1;  // game ms per 1000 wall ms over the last window (-1: unknown)
     void reset() { *this = Clock{}; }
     Rate feed(uint64_t wall, int64_t game) {
-        if (!have || wall < wall0 || game < game0) {
+        if (!have || wall < lastWall || game < lastGame || wall - lastWall > kGap) {
+            *this = Clock{};
             have = true;
-            wall0 = wall;
-            game0 = game;
+            wall0 = lastWall = wall;
+            game0 = lastGame = game;
             return rate;
         }
+        lastWall = wall;
+        lastGame = game;
         uint64_t dw = wall - wall0;
         if (dw < kClockWindow) return rate;
         int64_t dg = game - game0;
         int64_t w = static_cast<int64_t>(dw);
         permille = static_cast<int>(dg * 1000 / w);
-        rate = dg * 10 < w ? Rate::Stopped : dg * 10 < w * 9 ? Rate::Slowed : dg * 10 > w * 11 ? Rate::Fast : Rate::Normal;
+        rate = dg == 0 ? Rate::Stopped : dg * 10 < w * 9 ? Rate::Slowed : dg * 10 > w * 11 ? Rate::Fast : Rate::Normal;
         wall0 = wall;
         game0 = game;
         return rate;
