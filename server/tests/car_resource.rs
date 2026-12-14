@@ -83,6 +83,7 @@ fn car_client_loads_refuses_concurrency_and_reports_outcomes() {
         r#"
         replies, requests = {}, 0
         loaded, creation, wait_for_creation = false, 12, false
+        player_heading, expected_x, expected_y = 0, 10, 24
         function RegisterNetEvent(_, fn) spawn = fn end
         function TriggerServerEvent(_, result) replies[#replies + 1] = result end
         function HasModelLoaded(_) return loaded end
@@ -90,10 +91,11 @@ fn car_client_loads_refuses_concurrency_and_reports_outcomes() {
         function Wait(_) coroutine.yield() end
         function PlayerPedId() return 1 end
         function GetEntityCoords(_) return {x = 10, y = 20, z = 30} end
-        function GetEntityHeading(_) return 0 end
+        function GetEntityHeading(_) return player_heading end
         function CreateVehicle(model, x, y, z, heading)
             assert(model == CarModelKey('banshee'))
-            assert(x == 10 and y == 24 and z == 30 and heading == 0)
+            assert(math.abs(x - expected_x) < 1e-9 and math.abs(y - expected_y) < 1e-9)
+            assert(z == 30 and heading == player_heading)
             if wait_for_creation then coroutine.yield() end
             return creation
         end
@@ -133,6 +135,10 @@ fn car_client_loads_refuses_concurrency_and_reports_outcomes() {
             assert(ok, err)
         end
         assert(requests == 60 and replies[#replies] == 'timeout')
+        loaded, creation = true, 12
+        player_heading, expected_x, expected_y = math.pi / 2, 6, 20
+        spawn('banshee')
+        assert(replies[#replies] == 'created')
         "#,
     )
     .exec()
