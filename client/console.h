@@ -285,8 +285,8 @@ void run(const std::string& raw, uint64_t now) {
     if (w.empty()) return;
     const std::string cmd = concore::lower(w[0]);
     if (const concore::Spec* s = concore::find(cmd)) {
+        if (!s->allowed(g_cfg.debug)) { warn(cmd + ": a test command: debug 1 first"); return; }
         if (s->kind == concore::TEST) {
-            if (!g_cfg.debug) { warn(cmd + ": a test command: debug 1 first"); return; }
             const std::string l = "/" + cmd + (line.size() > w[0].size() ? line.substr(w[0].size()) : "");
             if (entsCommand(l) || markCommand(l) || phone::command(l) || clearworld::command(l) || actionprobe::command(l) ||
                 gamescripts::command(l))

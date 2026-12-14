@@ -96,6 +96,7 @@ struct Spec {
     const char* args;
     const char* what;
     Kind kind;
+    bool allowed(bool debug) const { return kind != TEST || debug; }
 };
 
 // The console's own commands and the test ones. The settings and the chat's commands are added by console.h, which

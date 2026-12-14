@@ -50,6 +50,14 @@ int main() {
     }
     check(find("resmon") && find("ents")->kind == TEST && !find("nothing"), "the console's commands");
     {
+        const Spec* trace = find("respawntrace");
+        check(trace && trace->kind == BUILTIN && trace->allowed(false) && trace->allowed(true),
+              "exact F8 respawntrace lookup is allowed with and without debug");
+        check(!find("respawntrac") && !find("respawntrace stop"), "lookup requires the exact command word");
+        check(find("scripts") && !find("scripts")->allowed(false) && find("scripts")->allowed(true),
+              "scripts still requires debug, unlike respawntrace");
+    }
+    {
         std::vector<Row> r = {{"b", 0.1f, 0, 1}, {"a", 0.1f, 0, 1}, {"c", 2.0f, 0, 1}};
         sortRows(r);
         check(r[0].name == "c" && r[1].name == "a" && r[2].name == "b", "busiest first, then by name");
