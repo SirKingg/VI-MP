@@ -136,6 +136,10 @@ console_key=F8
 debug=0
 ; the key that shows and hides them (larp uses F5 to F10; ViceHook F4)
 debug_key=F11
+; Temporary respawn diagnosis: F8 then "respawntrace", before reproducing; it stops after 120 seconds
+; or with "respawntrace stop". It logs sampled local state and script thread IDs/hashes, not positions or names.
+; Loading, fades, the first 3 s after them and stalled game ticks are unobservable; sampling can miss short events.
+; Other existing vimp.log entries may contain personal or server information: review before sharing any excerpt.
 ; prompt_debug=1: in vimp.log, the state of the prompts the resources make (drawn or why not) and the label
 ; (hash and text) of every game prompt you come near, once each: the hashes UiPromptSetText takes
 prompt_debug=0

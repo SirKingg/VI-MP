@@ -14,6 +14,7 @@
 #pragma once
 
 #include <set>
+#include "respawntrace.h"
 
 namespace gamescripts {
 
@@ -63,6 +64,7 @@ struct State {
     bool broken = false;          // a native failed: stop touching threads for the session
     bool askList = false;
 } g;
+respawntrace::Trace g_respawnTrace;
 
 const char* guess(uint32_t h) {
     static std::map<uint32_t, const char*> names;
@@ -73,18 +75,70 @@ const char* guess(uint32_t h) {
 }
 
 // Every running thread: (id, script hash). False if a native threw.
-bool walk(std::vector<std::pair<int, uint32_t>>& out) {
+bool walk(std::vector<std::pair<int, uint32_t>>& out, bool* truncated = nullptr) {
     out.clear();
+    if (truncated) *truncated = true;
     __try {
         vh::invoke<void>(kResetIter);
         for (int i = 0; i < kMaxThreads; ++i) {
             int id = vh::invoke<int>(kNextIter);
-            if (id == 0) break;
+            if (id == 0) { if (truncated) *truncated = false; break; }
             uint32_t h = static_cast<uint32_t>(vh::invoke<int>(kHashOf, id));
             out.emplace_back(id, h);
         }
         return true;
     } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+
+void traceCommand(const std::vector<std::string>& words, uint64_t now) {
+    if (words.size() == 1) {
+        g_respawnTrace.start(now);
+        logf("respawn trace: started; 120 s maximum, sampling is not continuous");
+        kit::chatLine("respawn trace", "started for 120 s; stop with respawntrace stop", kit::kSun);
+    } else if (words.size() == 2 && words[1] == "stop") {
+        if (g_respawnTrace.active) logf("respawn trace: stopped by user");
+        g_respawnTrace.stop();
+        kit::chatLine("respawn trace", "stopped", kit::kSun);
+    } else {
+        kit::chatLine("respawn trace", "usage: respawntrace [stop]", kit::kSun);
+    }
+}
+
+void traceStep(Ped me, uint64_t now) {
+    if (!g_respawnTrace.due(now)) return;
+    // At expiry do not query any native; the missing interval is explicitly reported.
+    if (now - g_respawnTrace.startAt >= respawntrace::kDuration) {
+        auto d = g_respawnTrace.observe(now, 0, false);
+        if (d.gap) logf("respawn trace: unobserved tick gap %llu ms", (unsigned long long)d.gapMs);
+        logf("respawn trace: expired at %llu ms", (unsigned long long)d.elapsed);
+        return;
+    }
+    bool valid = me.valid();
+    bool loading = DLC::GET_IS_LOADING_SCREEN_ACTIVE();
+    bool fadedIn = CAM::IS_SCREEN_FADED_IN();
+    bool visible = valid && !loading && fadedIn;
+    int life = visible ? (ENTITY::IS_ENTITY_DEAD(me) ? 2 : 1) : 0;
+    bool safe = visible && g.upSince && now - g.upSince >= 3000 && !g.broken;
+    int state = (valid ? 1 : 0) | (loading ? 2 : 0) | (fadedIn ? 4 : 0) | (life << 3) | (safe ? 32 : 0);
+    auto d = g_respawnTrace.observe(now, state, safe);
+    if (d.gap) logf("respawn trace: unobserved tick gap %llu ms", (unsigned long long)d.gapMs);
+    if (d.changed)
+        logf("respawn trace: t=%llu ms ped=%d loading=%d faded_in=%d life=%s", (unsigned long long)d.elapsed,
+             (int)valid, (int)loading, (int)fadedIn, life == 2 ? "dead" : life == 1 ? "alive" : "unobservable");
+    if (!safe && d.changed)
+        logf("respawn trace: t=%llu ms threads unobservable (screen, ped, settling or iterator unavailable)",
+             (unsigned long long)d.elapsed);
+    if (!d.snapshot) return;
+    std::vector<std::pair<int, uint32_t>> threads;
+    bool truncated = false;
+    if (!walk(threads, &truncated)) {
+        g.broken = true;
+        logf("respawn trace: t=%llu ms thread iterator failed; snapshots disabled", (unsigned long long)d.elapsed);
+        return;
+    }
+    logf("respawn trace: t=%llu ms snapshot count=%zu complete=%d", (unsigned long long)d.elapsed, threads.size(), (int)!truncated);
+    for (const auto& [id, hash] : threads)
+        logf("respawn trace: thread %d hash=0x%08X", id, hash);
 }
 
 bool terminate(int id) {
@@ -184,6 +238,7 @@ void step(Ped me, uint64_t now) {
         g.self = thisThread();
         logf("game scripts: our thread %d; ending %zu script(s) when they run", g.self, g.kill.size());
     }
+    traceStep(me, now);
     if (g.broken) return;
     bool up = me.valid() && !DLC::GET_IS_LOADING_SCREEN_ACTIVE() && CAM::IS_SCREEN_FADED_IN();
     if (!up) { g.upSince = 0; return; }
