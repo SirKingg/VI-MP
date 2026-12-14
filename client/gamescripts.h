@@ -15,6 +15,7 @@
 
 #include <set>
 #include "respawntrace.h"
+#include "respawnblock.h"
 
 namespace gamescripts {
 
@@ -65,6 +66,9 @@ struct State {
     bool askList = false;
 } g;
 respawntrace::Trace g_respawnTrace;
+respawnblock::Experiment g_respawnBlock;
+bool g_blockUnobservable = false;
+int g_blockVisible = -1;
 
 const char* guess(uint32_t h) {
     static std::map<uint32_t, const char*> names;
@@ -150,6 +154,117 @@ bool terminate(int id) {
 
 int thisThread() {
     __try { return vh::invoke<int>(kThisThread); } __except (EXCEPTION_EXECUTE_HANDLER) { return -1; }
+}
+
+// These calls run only on the game's script fiber. A missing native is not a successful no-op.
+bool blockNativesAvailable() {
+    __try {
+        const uint64_t ids[] = {kResetIter, kNextIter, kHashOf, kTerminate, kThisThread,
+                                0x6F9A64F38E2B40A7ull, 0x0430B50DC8065BD9ull,
+                                0xD1F0E9882BD42914ull, 0x18AFB44582A4E077ull};
+        for (auto id : ids) if (!nativeExists(id)) return false;
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+
+bool blockObservation(Ped me, bool& loading, bool& available, bool& dead, bool& visible) {
+    __try {
+        loading = DLC::GET_IS_LOADING_SCREEN_ACTIVE() != 0;
+        available = !loading && me.valid() && ENTITY::DOES_ENTITY_EXIST(me);
+        dead = available && ENTITY::IS_ENTITY_DEAD(me);
+        visible = available && CAM::IS_SCREEN_FADED_IN();
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+
+enum class BlockEnd { Ended, Changed, Error };
+BlockEnd blockEnd(int id) {
+    __try {
+        int self = vh::invoke<int>(kThisThread);
+        if (self <= 0 || id <= 0 || id == self) return BlockEnd::Error;
+        if (static_cast<uint32_t>(vh::invoke<int>(kHashOf, id)) != 0xF024C932u) return BlockEnd::Changed;
+        vh::invoke<void>(kTerminate, id);
+        return BlockEnd::Ended;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return BlockEnd::Error; }
+}
+
+void blockCommand(const std::vector<std::string>& words, uint64_t now) {
+    if (words.size() == 2 && words[1] == "stop") {
+        g_respawnBlock.stop();
+        logf("respawn block: stopped by user");
+        kit::chatLine("respawn block", "stopped", kit::kSun);
+    } else if (words.size() == 1) {
+        if (g.broken || !blockNativesAvailable() || thisThread() <= 0) {
+            g_respawnBlock.stop();
+            logf("respawn block: refused: iterator or required native unavailable");
+            kit::chatLine("respawn block", "refused: required native or iterator unavailable", kit::kWarn);
+            return;
+        }
+        g_respawnBlock.start(now);
+        g_blockUnobservable = false;
+        g_blockVisible = -1;
+        logf("respawn block: armed, 120 s maximum; waits for observed alive-to-dead transition");
+        kit::chatLine("respawn block", "armed for one death, max 120 s; stop: respawnblock stop", kit::kWarn);
+    } else kit::chatLine("respawn block", "usage: respawnblock [stop]", kit::kWarn);
+}
+
+void blockStep(Ped me, uint64_t now) {
+    if (!g_respawnBlock.due(now)) return;
+    // Deadlines and tick gaps end the experiment without native calls.
+    if ((g_respawnBlock.sampled && now - g_respawnBlock.lastSample > respawnblock::kGapMs) ||
+        now - g_respawnBlock.started >= respawnblock::kArmMs ||
+        (g_respawnBlock.dead && now - g_respawnBlock.deathAt >= respawnblock::kDeathMs)) {
+        auto r = g_respawnBlock.observe(now, false, false, false);
+        logf("respawn block: stopped, %s", r == respawnblock::Result::Gap ? "unobserved tick gap" : "deadline");
+        return;
+    }
+    bool loading = false, available = false, dead = false, visible = false;
+    if (g.broken || !blockObservation(me, loading, available, dead, visible)) {
+        g_respawnBlock.stop();
+        logf("respawn block: stopped: native or iterator failure");
+        return;
+    }
+    auto r = g_respawnBlock.observe(now, available, dead, visible);
+    if (!available && !g_blockUnobservable) logf("respawn block: unobservable while loading or player unavailable");
+    if (available && g_blockUnobservable) logf("respawn block: local player observable again");
+    g_blockUnobservable = !available;
+    if (available && static_cast<int>(visible) != g_blockVisible) {
+        g_blockVisible = static_cast<int>(visible);
+        logf("respawn block: screen faded_in=%d", g_blockVisible);
+    }
+    if (r == respawnblock::Result::Recovered) { logf("respawn block: stopped: visible alive for 3 s"); return; }
+    if (r == respawnblock::Result::Death) logf("respawn block: death observed; scanning only F024C932");
+    if (r != respawnblock::Result::Scan && r != respawnblock::Result::Death) return;
+    std::vector<std::pair<int, uint32_t>> threads;
+    bool truncated = false;
+    int self = thisThread();
+    if (self <= 0 || !walk(threads, &truncated) || truncated) {
+        g_respawnBlock.stop();
+        logf("respawn block: stopped: unknown current thread or incomplete iterator");
+        return;
+    }
+    logf("respawn block: scan t=%llu ms count=%zu faded_in=%d",
+         (unsigned long long)(now - g_respawnBlock.started), threads.size(), (int)visible);
+    for (const auto& [id, hash] : threads) {
+        auto target = respawnblock::target(self, id, hash);
+        if (target == respawnblock::Target::Ignore) continue;
+        if (target == respawnblock::Target::Unsafe) {
+            g_respawnBlock.stop();
+            logf("respawn block: stopped: unsafe thread identity");
+            return;
+        }
+        BlockEnd result = blockEnd(id);
+        if (result == BlockEnd::Error) {
+            g_respawnBlock.stop();
+            logf("respawn block: stopped: thread check or termination failed");
+            return;
+        }
+        if (result == BlockEnd::Changed) { logf("respawn block: target changed before termination"); continue; }
+        logf("respawn block: requested termination of thread %d hash=F024C932", id);
+        if (g_respawnBlock.endedOne() == respawnblock::Result::Limit)
+            logf("respawn block: stopped: termination limit");
+        return;
+    }
 }
 
 std::string label(uint32_t h) {
@@ -238,6 +353,7 @@ void step(Ped me, uint64_t now) {
         g.self = thisThread();
         logf("game scripts: our thread %d; ending %zu script(s) when they run", g.self, g.kill.size());
     }
+    blockStep(me, now);
     traceStep(me, now);
     if (g.broken) return;
     bool up = me.valid() && !DLC::GET_IS_LOADING_SCREEN_ACTIVE() && CAM::IS_SCREEN_FADED_IN();

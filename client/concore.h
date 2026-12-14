@@ -107,6 +107,7 @@ inline const std::vector<Spec>& specs() {
         {"clear", "", "empties the console", BUILTIN},
         {"resmon", "[0 | 1]", "what each resource takes: this game's, and the server's for its admins", BUILTIN},
         {"respawntrace", "[stop]", "temporarily record local respawn diagnostics for at most 120 seconds", BUILTIN},
+        {"respawnblock", "[stop]", "experimental one-death prologue-thread suppression", BUILTIN},
         {"settings", "", "the settings you can change here and their values", BUILTIN},
         {"cmdlist", "", "every command: the console's, the chat's, the resources' and the server's", BUILTIN},
         {"say", "<text>", "a chat line, or a server command with /", BUILTIN},

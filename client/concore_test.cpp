@@ -56,6 +56,9 @@ int main() {
         check(!find("respawntrac") && !find("respawntrace stop"), "lookup requires the exact command word");
         check(find("scripts") && !find("scripts")->allowed(false) && find("scripts")->allowed(true),
               "scripts still requires debug, unlike respawntrace");
+        const Spec* block = find("respawnblock");
+        check(block && block->kind == BUILTIN && block->allowed(false) && block->allowed(true),
+              "respawnblock can be explicitly armed without debug");
     }
     {
         std::vector<Row> r = {{"b", 0.1f, 0, 1}, {"a", 0.1f, 0, 1}, {"c", 2.0f, 0, 1}};

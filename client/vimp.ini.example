@@ -140,6 +140,13 @@ debug_key=F11
 ; or with "respawntrace stop". It logs sampled local state and script thread IDs/hashes, not positions or names.
 ; Loading, fades, the first 3 s after them and stalled game ticks are unobservable; sampling can miss short events.
 ; Other existing vimp.log entries may contain personal or server information: review before sharing any excerpt.
+; EXPERIMENT: F8 "respawnblock" arms an optional one-death attempt to end only thread hash F024C932.
+; It can break respawn, missions or game state; never test on an original save. Use an isolated copy and back up first.
+; It stops with "respawnblock stop", after 120 s armed, 30 s after death, 3 s visibly alive, a tick gap over 1.5 s,
+; iterator/native error, or 10 terminations. It never scans during loading or without a valid local player.
+; Death and threads can be missed between ticks, during loading, or if the game stops ticking. Disabling only stops
+; future actions; it cannot undo a termination. Return by using a separately preserved signed test.4 installation;
+; a shared game layer or mods folder may still affect both installations.
 ; prompt_debug=1: in vimp.log, the state of the prompts the resources make (drawn or why not) and the label
 ; (hash and text) of every game prompt you come near, once each: the hashes UiPromptSetText takes
 prompt_debug=0
