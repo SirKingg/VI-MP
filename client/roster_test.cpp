@@ -45,6 +45,20 @@ int main() {
         check(parse(players({}), all) && all.empty(), "an empty server (cannot happen: we are in it)");
     }
     {
+        std::map<uint16_t, std::string> all;
+        std::set<uint16_t> admins{99};
+        auto b = players({{1, "Ana"}, {7, "Lucia"}});
+        b.insert(b.end(), {'V', 'A', 'D', '1', 1, 0, 7, 0});
+        check(parse(b, all, &admins) && admins == std::set<uint16_t>{7}, "server admin badge extension");
+        check(parse(b, all) && all.size() == 2, "legacy reader ignores badge extension");
+        b.pop_back();
+        check(!parse(b, all, &admins) && admins.count(7), "truncated badges leave prior state untouched");
+        b = players({{1, "Ana"}});
+        b.insert(b.end(), {'V', 'A', 'D', '1', 1, 0, 7, 0});
+        check(!parse(b, all, &admins), "badge cannot refer to an unlisted player");
+        check(parse(players({{1, "Ana"}}), all, &admins) && admins.empty(), "older server clears unsupported badges");
+    }
+    {
         // We are 1. Beto (2) is 40 m away, Carla (3) is in range with no copy yet, Dani (4) and ana (5) are far.
         std::map<uint16_t, std::string> all = names({{1, "Me"}, {2, "Beto"}, {3, "Carla"}, {4, "Dani"}, {5, "ana"}});
         std::vector<Entry> seen{{3, "", -1, false}, {2, "Beto", 40.0f, false}};

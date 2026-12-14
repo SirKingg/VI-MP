@@ -1041,6 +1041,7 @@ fn main() {
                 s.rt.sync_entities(core.entity_views());
                 s.rt.tick();
                 handle_out(s, &mut core);
+                core.set_admin_players(s.rt.admin_players());
                 core.set_script_commands(s.rt.command_names());
             }
             core.step(ms());

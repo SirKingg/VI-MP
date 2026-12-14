@@ -6,6 +6,7 @@
 |---|---|---|---|---|
 | Stable (default) | `main` | a normal release ("Set as the latest release") | `v0.2.3` | everyone |
 | Beta | `develop` | a **pre-release** ("Set as a pre-release") | `v0.2.3-beta.1`, `-beta.2`... | testers who pick Beta |
+| Signed test (opt-in) | `SirKingg/VI-MP` test fork | a published release with a verified `SHA256SUMS.txt.sig` | `v0.3.1-test.1` or newer | only test-channel builds |
 
 - Stable asks for `/releases/latest`, which GitHub never points at a pre-release or a draft.
 - Beta asks for the last 30 releases (`/releases`) and takes the newest version of all, pre-releases
@@ -14,9 +15,60 @@
 - Versions compare as semver: `0.2.3-beta.1 < 0.2.3-beta.2 < 0.2.3-rc.1 < 0.2.3 < 0.2.4-beta.1`.
 - Updates never go backwards: a tester on `0.2.3-beta.2` who goes back to Stable stays there until a stable
   version newer than that comes out (`0.2.3`). Picking a version (below) is what goes back.
+- The signed test channel exists only in binaries built with the fork's repository and Ed25519 public key
+  configured at build time. Official builds without those settings treat `update_channel=test` as Stable.
+  Test releases are first built as drafts; only the separately verified and signed manifest should be attached
+  before a maintainer publishes the release.
 
-Testers pick the channel in Settings > Updates > Channel, or with `vimp config update_channel beta`
-(`stable` to go back). `vimp update --beta` / `--stable` uses a channel for one run.
+Testers pick Stable, Beta, or (on a test-channel build) Test in Settings > Updates > Channel, or with
+`vimp config update_channel stable|beta|test`. `vimp update --beta` / `--stable` uses a channel for one run.
+
+## Signed test channel (fork only)
+
+The test binary asks only `SirKingg/VI-MP` for test releases. Its updater requires the release's `SHA256SUMS.txt`
+and `SHA256SUMS.txt.sig`; it verifies the Ed25519 signature over the exact manifest bytes and tag before it
+downloads the archive, then checks the archive SHA-256 before installation. Test archives must have a semver tag
+above the official `v0.3.0` base (the port uses `v0.3.1-test.1`). Drafts are not installable. Test builds and
+configurations are separate from the official Stable channel.
+
+For first installation, obtain the public key from the release maintainer through a channel independent of the
+downloaded archive, and verify its fingerprint separately. Do not treat the executable, public key, signature, or
+hash carried only inside the same zip as a trust root. Before extracting, download the zip, `SHA256SUMS.txt`, and
+its signature, then run `tools\test-channel.ps1` from a trusted source checkout:
+
+```powershell
+.\tools\test-channel.ps1 -Mode Verify -Tag v0.3.1-test.1 `
+  -Zip .\VI-MP-v0.3.1-test.1-windows-x64.zip `
+  -Sums .\SHA256SUMS.txt -Signature .\SHA256SUMS.txt.sig `
+  -PublicKeyHex <independently-confirmed-64-hex-character-key>
+```
+
+The command requires GitHub CLI and OpenSSL. It verifies the archive hash against the manifest, verifies the
+GitHub attestation for the exact `SirKingg/VI-MP` release workflow, tag, and source commit, and verifies the
+Ed25519 signature. If you cannot obtain and independently confirm the key, do not install the test build.
+
+The test release workflow creates drafts and never signs them. A maintainer downloads the draft zip and checksum
+file, verifies their provenance and hash, then signs locally with the Ed25519 PEM key kept outside the repository:
+
+```powershell
+.\tools\test-channel.ps1 -Mode Sign -Tag v0.3.1-test.1 `
+  -Zip .\VI-MP-v0.3.1-test.1-windows-x64.zip -Sums .\SHA256SUMS.txt `
+  -PublicKeyHex <configured-public-key> -PrivateKey <offline-key-path>
+```
+
+Signing refuses a mismatched archive, tag, source workflow, commit, public key, or an existing signature; it only
+writes `SHA256SUMS.txt.sig` locally. Upload that signature to the draft and publish only after reviewing the
+verification output. Never put the private key in Git, GitHub variables/secrets, a release, a build runner, or the
+test zip. No offline backup has been confirmed yet; create and verify one before any signing. Since the key is
+compiled into clients, revocation is limited: retiring it requires a replacement client build, and old clients
+cannot be remotely forced to forget the key.
+
+Run `Start-test-channel.ps1` to launch the test copy (run it again for later sessions). On first use it copies the
+existing `config.ini` to a separate `config-test.ini`, opts only that copy into Test with automatic updates, and
+clears old pins/overrides only during that initialization. Later runs preserve your selected channel, update mode,
+and version pin. To return to official Stable, set `update_channel stable`; this does not downgrade a newer test
+binary automatically. Use `vimp update --to stable` to choose the currently available Stable version explicitly.
+The bootstrap does not change the official config or publish anything.
 
 ## Picking a version (Stable, Staging, or one release)
 

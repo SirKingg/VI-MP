@@ -136,6 +136,12 @@ tell you) or `off`. An update:
 
 It never runs anything from the download other than the new `vimp.exe` it just installed and checked.
 
+Test-channel builds are a separate opt-in compiled with the `SirKingg/VI-MP` repository and a pinned Ed25519
+public key. They require a signed checksum manifest before downloading a test archive; the tag and exact manifest
+bytes are covered by the signature. The standard release build has no test-channel trust key. See
+[Signed test channel](UPDATES.md#signed-test-channel-fork-only) for the first-install verification steps,
+provenance checks, bootstrap behavior, and the limitations of key backup and revocation.
+
 6. after the files are in place, writes or refreshes `client.sha256` beside `vimp.exe` from the installed copies
    (`cli/src/client_digest.rs`, `cli/src/update.rs`). If that step fails, the update rolls back like any other
    install error.
@@ -221,7 +227,12 @@ Releases are built by GitHub Actions from this repository (`.github/workflows/re
    gh attestation verify .\VI-MP-v0.2.5-windows-x64.zip --repo bcortezf/VI-MP
    gh attestation verify .\vimp.exe --repo bcortezf/VI-MP
    ```
-4. **Version resource.** Right-click `vimp.exe` > Properties > Details: product "VI:MP", the release's version,
+4. **Signed test releases.** Do not install a test-channel archive until its GitHub attestation identifies the
+   expected fork, release workflow, tag, and source commit, its SHA-256 matches `SHA256SUMS.txt`, and its manifest
+   signature verifies with a public key obtained independently from the archive. The command in
+   [UPDATES.md](UPDATES.md#signed-test-channel-fork-only) performs these checks before extraction. A hash or key
+   found only inside the downloaded zip is not independent verification.
+5. **Version resource.** Right-click `vimp.exe` > Properties > Details: product "VI:MP", the release's version,
    "GPL-3.0-or-later".
 
 ## Build it yourself

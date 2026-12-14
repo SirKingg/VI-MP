@@ -82,10 +82,11 @@ int g_maxHealth = 100;  // the largest health seen (ours or anyone's): the full 
 // Every player in the server, us too (KIND_PLAYERS, roster.h). g_rosterOn false: no list from this server yet (an
 // older one never sends it), so the player list has the players in range only, as before.
 std::map<uint16_t, std::string> g_roster;
+std::set<uint16_t> g_admins;
 bool g_rosterOn = false;
 
 void onRoster(const std::vector<uint8_t>& body) {
-    if (!roster::parse(body, g_roster)) {
+    if (!roster::parse(body, g_roster, &g_admins)) {
         logf("ui: a player list we could not read (%zu bytes)", body.size());
         return;
     }
@@ -96,6 +97,7 @@ void onRoster(const std::vector<uint8_t>& body) {
 // A new session or none: the list of the server before is no longer true.
 void rosterReset() {
     g_roster.clear();
+    g_admins.clear();
     g_rosterOn = false;
 }
 int g_link = 0;  // 0 joining, 1 connected, 2 no answer, 3 refused (for the notices)
@@ -252,6 +254,8 @@ void tag(uint16_t id, const Remote& rm, Vector3 mePos, const Cam& cam, uint64_t 
 
     kit::TagView v;
     v.name = rm.name.empty() ? "#" + std::to_string(id) : rm.name;
+    v.nameColour = kit::nameColour(id);
+    v.admin = g_admins.count(id) != 0;
     uint32_t c = 0;
     v.state = stateText(rm, now, c);
     v.accent = c ? c : kit::kSand;
@@ -513,6 +517,8 @@ void playerList(const std::vector<Row>& rows, bool meValid) {
     if (meValid && g_myId >= 0) {
         kit::RowView me;
         me.name = g_cfg.name;
+        me.nameColour = kit::nameColour(static_cast<uint16_t>(g_myId));
+        me.admin = g_admins.count(static_cast<uint16_t>(g_myId)) != 0;
         me.state = "you";
         me.colour = kit::kSun;
         me.me = true;
@@ -528,6 +534,8 @@ void playerList(const std::vector<Row>& rows, bool meValid) {
     for (size_t i = 0; i < n; ++i) {
         kit::RowView r;
         r.name = rows[i].name;
+        r.nameColour = kit::nameColour(rows[i].id);
+        r.admin = g_admins.count(rows[i].id) != 0;
         r.talking = g_voiceOn && g_voice.talking(rows[i].id, g_now);
         if (!rows[i].rm) {  // in the server, out of our range: no copy, so no distance, health or state
             r.state = "far";
@@ -553,7 +561,7 @@ void playerList(const std::vector<Row>& rows, bool meValid) {
 }
 
 // ---- text chat ------------------------------------------------------------------------------------------
-// Enter opens the entry line (T was next to the game's phone key; chat_key= picks another), Enter sends, Esc
+// T opens the entry line (chat_key= picks another), Enter sends, Esc
 // closes. While it is open, and until the key that closed it is let go, the game gets no keyboard. Lines go to
 // the server as a KIND_CHAT blob; what comes back (ours too) is shown by onChat. See docs/PROTOCOL.md.
 // The entry line is a text field (chatedit.h): Left/Right, Home/End, Ctrl for words, Shift to select, Ctrl+A,
@@ -578,7 +586,8 @@ std::string g_tabBase;                 // Tab pressed again: the next command th
 int g_tabNext = -1;
 std::atomic<bool> g_copyPickAsk{false};  // Ctrl+C on a picked line: copied by the frame (it owns the lines)
 wchar_t g_dead = 0;                    // a dead key (´ ¨ ` ^ ~) waiting for its letter
-int g_chatKey = VK_RETURN;             // chat_key=Enter (Enter, a letter, a digit or F1-F24)
+int g_chatKey = 'T';                   // chat_key=T (Enter, a letter, a digit or F1-F24)
+DWORD g_chatOpenKey = 0;               // the letter/digit that opened it, still held: its repeats type nothing
 DWORD g_chatClosingKey = 0;            // the key that sent or closed it, still held: the game must not get it
 int g_chatHoldFrames = 0;              // and a few frames after it is let go
 bool g_chatOn = true;                  // chat=0: no chat at all (the settings menu turns it on and off)
@@ -725,6 +734,7 @@ void onKey(DWORD key, WORD, BYTE scan, BOOL, BOOL, BOOL wasDown, BOOL isUp) {
     }
     if (isUp) {
         if (g_chatClosingKey && key == g_chatClosingKey) { g_chatClosingKey = 0; g_chatHoldFrames = 6; }
+        if (g_chatOpenKey && key == g_chatOpenKey) g_chatOpenKey = 0;
         return;
     }
     if (!chatOn() || g_menuOpen || g_consoleOpen) return;
@@ -740,11 +750,13 @@ void onKey(DWORD key, WORD, BYTE scan, BOOL, BOOL, BOOL wasDown, BOOL isUp) {
             g_chatPick = -1;
             g_lastEdit = nowMs();
             g_dead = 0;
+            g_chatOpenKey = key == VK_RETURN ? 0 : key;
             blockGameInput(VH_BLOCK_KEYBOARD);  // from this frame on, not the next draw
         }
         return;
     }
     std::lock_guard<std::mutex> lk(g_editMu);
+    if (g_chatOpenKey && key == g_chatOpenKey && wasDown) return;
     if (key == VK_RETURN) {
         if (!wasDown) {  // a held Enter repeating would send the line and open the chat again
             if (!g_line.text.empty()) {
@@ -856,7 +868,7 @@ void onKey(DWORD key, WORD, BYTE scan, BOOL, BOOL, BOOL wasDown, BOOL isUp) {
 
 void chatLoad() {
     g_chatOn = iniString("chat", "1") != "0";
-    std::string k = iniString("chat_key", "Enter");
+    std::string k = iniString("chat_key", "T");
     std::string lower;
     for (char c : k) lower += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     if (lower == "enter" || lower == "return") g_chatKey = VK_RETURN;
@@ -956,7 +968,7 @@ void onChat(const std::vector<uint8_t>& b) {
     if (!str(at, name) || !str(at, line)) return;
     logf("chat: %s%s%s", name.empty() ? "(server)" : name.c_str(), ": ", line.c_str());
     if (!chatOn()) return;
-    kit::chatLine(from ? name : "", line, from == static_cast<uint16_t>(g_myId) ? kit::kSun : kit::nameColour(from));
+    kit::chatLine(from ? name : "", line, kit::nameColour(from));
 }
 
 // ---- every frame ---------------------------------------------------------------------------------------

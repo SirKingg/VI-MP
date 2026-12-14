@@ -692,6 +692,7 @@ fn settings_json(ctx: &Ctx) -> String {
         }
         None => fields.push("\"ingame\":null".into()),
     }
+    fields.push(format!("\"test_channel\":{}", update::test_channel().is_some()));
     format!("{{{}}}", fields.join(","))
 }
 
@@ -787,6 +788,7 @@ fn check_setting(key: &str, value: &str) -> Result<Option<String>, String> {
         "auto_update" => one_of(&["notify", "off"]),
         // stable is the default: no key.
         "update_channel" if v == "stable" => Ok(None),
+        "update_channel" if v == "test" && crate::update::test_channel().is_some() => Ok(Some(v.to_string())),
         "update_channel" => one_of(&["beta"]),
         _ => Err(format!("unknown setting {key}")),
     }
@@ -1716,7 +1718,13 @@ impl Host {
             format!("\"pin\":{}", pin.as_deref().map(jstr).unwrap_or_else(|| "null".into())),
         ];
         if let Some(r) = self.release.lock().unwrap().as_ref() {
-            f.push(format!("\"latest\":{},\"page\":{},\"beta\":{}", jstr(r.tag.trim_start_matches('v')), jstr(&r.page), r.prerelease));
+            f.push(format!(
+                "\"latest\":{},\"page\":{},\"beta\":{},\"test\":{}",
+                jstr(r.tag.trim_start_matches('v')),
+                jstr(&r.page),
+                r.prerelease,
+                r.test
+            ));
             let notes: String = r.notes.chars().take(1200).collect();
             f.push(format!("\"notes\":{}", jstr(&notes)));
         }

@@ -458,6 +458,15 @@ fn the_player_list_has_everyone_far_or_near_and_follows_joins_and_leaves() {
     assert!(!w.cl[a].remotes.contains_key(&idb), "4 km apart: out of range");
     assert_eq!(last(&w.cl[a]), Some(vec![(ida, "Ana".into()), (idb, "Beto".into())]), "Beto is listed, far as he is");
     assert_eq!(last(&w.cl[b]), None, "Beto never asked");
+    w.core.set_admin_players([ida, u16::MAX]);
+    w.run(1000, walk);
+    let body = &w.cl[a].blobs.iter().rev().find(|(k, _)| *k == blob::KIND_PLAYERS).unwrap().1;
+    assert_eq!(blob::read_players(body), Some(vec![(ida, "Ana".into()), (idb, "Beto".into())]));
+    assert!(body.ends_with(&[b'V', b'A', b'D', b'1', 1, 0, ida as u8, (ida >> 8) as u8]));
+    w.core.set_admin_players([]);
+    w.run(1000, walk);
+    let body = &w.cl[a].blobs.iter().rev().find(|(k, _)| *k == blob::KIND_PLAYERS).unwrap().1;
+    assert!(body.ends_with(b"VAD1\0\0"));
     // Someone joins: the list again.
     let c = w.add("Carla");
     w.run(2000, walk);

@@ -1293,6 +1293,15 @@ impl Runtime {
         h.acl.check_any(&who, object)
     }
 
+    pub fn admin_players(&self) -> Vec<u16> {
+        let h = self.host.lock().unwrap();
+        h.players.keys().copied().filter(|&id| {
+            let who = Self::principals(&h, id);
+            h.acl.check_any(&who, "vimp.admin")
+                || (h.acl.check_any(&who, "command.kick") && h.acl.check_any(&who, "command.ban"))
+        }).collect()
+    }
+
     pub fn take_out(&mut self) -> Vec<Out> {
         std::mem::take(&mut self.host.lock().unwrap().out)
     }
@@ -1886,6 +1895,9 @@ mod tests {
         rt.start(&b).unwrap();
         rt.player_joined(7, "Ana", "127.0.0.1:1", Some("00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff"));
         rt.player_joined(8, "Eva", "127.0.0.1:2", None);
+        assert_eq!(rt.admin_players(), vec![7], "only ACE-authorized players are admins");
+        assert!(rt.command("add_ace identifier.vimp:Eva vimp.admin allow", 0));
+        assert_eq!(rt.admin_players(), vec![7, 8], "vimp.admin grants the explicit crown permission");
         assert!(rt.command("kick eva", 0)); // the console may
         assert!(rt.command("kick eva", 7)); // Ana is an admin
         assert!(rt.command("kick ana", 8)); // Eva is not: known command, denied

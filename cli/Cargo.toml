@@ -1,15 +1,16 @@
 [package]
 name = "vimp"
-version = "0.3.0"
+version = "0.3.1-test.1"
 edition = "2021"
 license = "GPL-3.0-or-later"
-description = "VI:MP: install the client, list servers, host, and start the game connected (std only)."
+description = "VI:MP: install the client, list servers, host, and start the game connected."
 
 [[bin]]
 name = "vimp"
 path = "src/main.rs"
 
 [dependencies]
+ed25519-dalek = { version = "2", default-features = false, features = ["std"] }
 vimp-proto = { path = "../proto" }
 
 # The window (`vimp` with no command): the launcher/ page in a WebView2.

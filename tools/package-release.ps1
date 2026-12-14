@@ -13,6 +13,12 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
+if (($env:VIMP_TEST_REPO -and -not $env:VIMP_TEST_PUBKEY) -or (-not $env:VIMP_TEST_REPO -and $env:VIMP_TEST_PUBKEY)) {
+  throw 'VIMP_TEST_REPO and VIMP_TEST_PUBKEY must be configured together.'
+}
+if ($env:VIMP_TEST_REPO -and ($env:VIMP_TEST_REPO -ne 'SirKingg/VI-MP' -or $env:VIMP_TEST_PUBKEY -notmatch '^[0-9a-fA-F]{64}$')) {
+  throw 'test packages may only target SirKingg/VI-MP and require a 64-digit Ed25519 public key.'
+}
 if (-not [IO.Path]::IsPathRooted($Out)) { $Out = Join-Path $root $Out }
 $name = "VI-MP-v$Version-windows-x64"
 $dir = Join-Path $Out $name
@@ -48,6 +54,12 @@ Write-Crlf "$root\client\vimp.ini.example" "$dir\vimp.ini.example"
 Write-Crlf "$root\packaging\README-RELEASE.txt" "$dir\README-RELEASE.txt" @{ '@VERSION@' = $Version }
 Write-Crlf "$root\LICENSE" "$dir\LICENSE"
 Write-Crlf "$root\THIRD_PARTY.md" "$dir\THIRD_PARTY.md"
+if ($env:VIMP_TEST_REPO) {
+  Copy-Need "$root\packaging\Start-test-channel.ps1" "$dir\Start-test-channel.ps1"
+  [IO.File]::AppendAllText((Join-Path $dir 'README-RELEASE.txt'),
+    "`r`n`r`nSigned test build: run ``powershell -NoProfile -ExecutionPolicy Bypass -File .\Start-test-channel.ps1`` to launch it. First use opts a separate config in; run again for later sessions. See docs/UPDATES.md on the test fork before installing or signing into a server.`r`n",
+    (New-Object Text.UTF8Encoding $false))
+}
 
 # Licences of what is inside
 Write-Crlf "$ViceHook\LICENSE" "$dir\licenses\LICENSE-ViceHook.txt"

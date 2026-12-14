@@ -436,7 +436,17 @@ struct TagView {
     float sx = 0, sy = 0;
     float k = 1, fade = 1;       // size (near 1, far 0.75) and opacity
     bool talking = false;        // their voice is coming in: an aqua edge and moving bars
+    uint32_t nameColour = kSand;
+    bool admin = false;
 };
+
+inline void crown(float x, float y, float size, float a) {
+    rect(x, y + size * 0.68f, size, size * 0.22f, kSun, a);
+    rect(x + size * 0.12f, y + size * 0.35f, size * 0.76f, size * 0.35f, kSun, a);
+    rect(x, y + size * 0.15f, size * 0.22f, size * 0.48f, kSun, a);
+    rect(x + size * 0.39f, y, size * 0.22f, size * 0.65f, kSun, a);
+    rect(x + size * 0.78f, y + size * 0.15f, size * 0.22f, size * 0.48f, kSun, a);
+}
 
 // Three bars that move while someone talks, `h` tall with their middle at cy, from x. Returns the width.
 inline float voiceBars(float x, float cy, float h, uint32_t rgb, float a, uint32_t seed) {
@@ -455,7 +465,8 @@ inline void tag(const TagView& v) {
     auto step = [](float s) { return std::max(8.0f, std::round(s / 2.0f) * 2.0f); };
     float nameSize = step(25 * U * k), subSize = step(15 * U * k);
     float ph = std::round(nameSize * 1.36f), padX = std::round(nameSize * 0.56f), edge = std::max(3.0f, std::round(nameSize * 0.24f));
-    float nameW = measure(v.name, nameSize, BOLD);
+    float crownW = v.admin ? nameSize : 0;
+    float nameW = measure(v.name, nameSize, BOLD) + crownW;
     float pw = nameW + 2 * padX + lean(ph);
     float barH = v.health >= 0 ? std::max(2.0f, std::round(4 * U * k)) : 0, gap = std::max(1.0f, std::round(2 * U * k));
     std::string st = upper(v.state), d = metres(v.dist);
@@ -473,7 +484,8 @@ inline void tag(const TagView& v) {
         float bh = std::round(ph * 0.62f), bw = 3 * std::max(2.0f, std::round(bh * 0.2f)) + 2 * std::max(1.0f, std::round(bh * 0.13f));
         voiceBars(x - lean(ph) * 0.5f - u(8) * k - bw, y + ph / 2, bh, kAqua, a, static_cast<uint32_t>(v.name.size()));
     }
-    text(v.name, x + edge + padX, y + (ph - nameSize * 1.2f) / 2, nameSize, BOLD, v.down ? kDanger : kSand, a, 0, true);
+    if (v.admin) crown(x + edge + padX, y + (ph - nameSize * 0.75f) / 2, nameSize * 0.75f, a);
+    text(v.name, x + edge + padX + crownW, y + (ph - nameSize * 1.2f) / 2, nameSize, BOLD, v.down ? kDanger : v.nameColour, a, 0, true);
     float yy = y + ph;
     if (barH > 0) {
         yy += gap;
@@ -501,6 +513,8 @@ struct RowView {
     float health = -1, dist = -1;
     bool talking = false;        // moving bars instead of the dot
     bool away = false;           // in the server, out of range: the name fainter
+    uint32_t nameColour = kSand;
+    bool admin = false;
 };
 
 inline void playerList(const std::vector<RowView>& rows, size_t more, const std::string& title, const std::string& summary,
@@ -548,11 +562,13 @@ inline void playerList(const std::vector<RowView>& rows, size_t more, const std:
             stW = text(st, rx, cy - u(14) * 0.62f, u(14), BOLD, c, 1, 2, false, 100) + g;
         }
         // The name, cut to what is left.
-        float nx = x + pad + u(24), maxW = rx - stW - nx;
+        float nx = x + pad + u(24);
+        if (r.admin) { crown(nx, cy - u(7), u(16), 1); nx += u(21); }
+        float maxW = rx - stW - nx;
         std::wstring name = wide(r.name);
         bool cut = false;
         while (name.size() > 2 && measure(narrow(name) + (cut ? "…" : ""), u(20), SEMI) > maxW) { name.pop_back(); cut = true; }
-        text(narrow(name) + (cut ? "…" : ""), nx, cy - u(20) * 0.62f, u(20), SEMI, r.down ? kDanger : (r.me ? kSun : (r.away ? kMist : kSand)), 1, 0, false);
+        text(narrow(name) + (cut ? "…" : ""), nx, cy - u(20) * 0.62f, u(20), SEMI, r.down ? kDanger : r.nameColour, r.away ? 0.7f : 1, 0, false);
         ry += rowH;
     }
     if (more) {
@@ -843,7 +859,7 @@ constexpr uint64_t kChatMs = 14000;
 constexpr size_t kChatKept = 200;  // lines kept to scroll back through (40 before)
 
 inline uint32_t nameColour(uint32_t id) {
-    const uint32_t c[] = {kAqua, kSunset, kFlamingo, kSun};  // not static: a theme may change them (setColour)
+    constexpr uint32_t c[] = {0x27D3C3, 0xFF9A4D, 0xFF4F8B, 0xFFD166};
     return c[id % 4];
 }
 

@@ -45,6 +45,10 @@ struct State {
     uint64_t lockedAt = 0;
 } g;
 
+int requestedSeat(Vehicle v, uint64_t now) {
+    return g.car.valid() && v == g.car && g.seat >= 0 && now - g.since <= 12000 ? g.seat : -3;
+}
+
 // enter_lock_door (12-13 test of 0.2.9-beta.1): getting in by G past bcortezf at the wheel, our ped went for the
 // driver's door and started to pull his copy out (93 ms in); seated at once in our seat, we were thrown out 3.3 s later
 // when his copy was put back at the wheel. With that door locked here (only in our game) the way in is the passenger's.
@@ -149,7 +153,8 @@ void stay(Ped me, uint64_t now) {
         // enter_no_jack: getting in past another player's copy at the wheel, our ped took the driver's door and pulled
         // it out; seated again, it threw us out (12-13 test of 0.2.8-beta.8, H4CKER's car). Caught as it starts: we sit
         // down in our seat at once.
-        if (g_cfg.enterNoJack && !g.sat && exists && g.seat >= 0 && vh::invoke<bool>(0xE2049E25B51B006Eull, me)) {  // IS_PED_JACKING
+        if (g_cfg.enterNoJack && exists && g.seat >= 0 && now - g.since <= 12000 &&
+            vh::invoke<bool>(0xE2049E25B51B006Eull, me)) {  // IS_PED_JACKING
             Entity victim = vh::invoke<Entity>(0x6042CBD2AB795862ull, me);  // GET_JACK_TARGET
             const char* whom = nullptr;
             for (auto& [net, r] : g_remotes)

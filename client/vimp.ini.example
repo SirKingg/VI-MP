@@ -261,12 +261,12 @@ car_spin_pull=4
 ; car_spin_write=1: also give the copy that spin as its angular velocity (SET_ENTITY_ANGULAR_VELOCITY), as 0.2.9-beta.4
 ; did. Off by default: while it was written on a copy nearby, players could not get out of their own cars.
 car_spin_write=0
-; Text chat (1/0) and the key that opens it: Enter (default), a letter, a digit or F1-F24.
+; Text chat (1/0) and the key that opens it: T (default); Enter sends. A letter, digit or F1-F24 may be picked.
 chat=1
 ; chat_font_warm=1: the font of what players type is loaded as you join a server, not in the frame the first line of
 ; chat is drawn (that frame stood still 549 ms in a test). 0: as before. [ui: chat font loaded ahead in N ms]
 chat_font_warm=1
-chat_key=Enter
+chat_key=T
 ;
 ; The chat's look: new (plates with the sender's colour, long lines wrapped, times and scrolling while typing, the
 ; commands that fit what you type) or classic (as it was before). The entry line's keys work in both: Left/Right,

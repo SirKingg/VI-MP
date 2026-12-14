@@ -35,6 +35,9 @@ env:
 
 jobs:
   release:
+    env:
+      VIMP_TEST_REPO: ${{ vars.VIMP_TEST_REPO }}
+      VIMP_TEST_PUBKEY: ${{ vars.VIMP_TEST_PUBKEY }}
     runs-on: windows-latest
     timeout-minutes: 60
     defaults:
@@ -49,6 +52,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $cargo = (Select-String -Path cli/Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
+          $repo = '${{ github.repository }}'
+          $official = @('bcortezf/VI-MP', 'VI-MP/VI-MP', 'VI-MP/vimp')
+          if ($repo -in $official) {
+            if ($env:VIMP_TEST_REPO -or $env:VIMP_TEST_PUBKEY) { throw 'official releases must not embed test-channel settings' }
+          } elseif ($env:VIMP_TEST_REPO -ne $repo -or $env:VIMP_TEST_PUBKEY -notmatch '^[0-9a-fA-F]{64}$') {
+            throw 'non-official releases must configure a test repository equal to this fork and a 64-digit public key'
+          }
           if ('${{ github.ref_type }}' -eq 'tag') {
             $tag = '${{ github.ref_name }}'
             $ver = $tag -replace '^v', ''
@@ -64,6 +74,11 @@ jobs:
             }
           }
           if ($ver -notmatch '^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$') { throw "version $ver is not X.Y.Z or X.Y.Z-suffix" }
+          if ($env:VIMP_TEST_REPO) {
+            if ($ver -notmatch '^(\d+\.\d+\.\d+)-test\.\d+$' -or [version]$Matches[1] -le [version]'0.3.0') {
+              throw "test-fork releases must use vX.Y.Z-test.N above v0.3.0; got $tag"
+            }
+          }
           $pre = if ($ver.Contains('-')) { 'true' } else { 'false' }
           "skip=false" >> $env:GITHUB_OUTPUT
           "tag=$tag" >> $env:GITHUB_OUTPUT
@@ -118,10 +133,12 @@ jobs:
         env:
           # Static C runtime (no VC++ redistributable), and no build-machine paths in the binaries.
           RUSTFLAGS: -C target-feature=+crt-static --remap-path-prefix=${{ github.workspace }}=vimp
+          VIMP_TEST_REPO: ${{ vars.VIMP_TEST_REPO }}
+          VIMP_TEST_PUBKEY: ${{ vars.VIMP_TEST_PUBKEY }}
         run: |
           cargo build --release --locked
           if ($LASTEXITCODE) { throw 'cargo build failed' }
-          cargo test --release --locked -q
+          cargo test --release --locked -q -- --test-threads=1
           if ($LASTEXITCODE) { throw 'cargo test failed' }
 
       - name: Build vimp.asi
@@ -231,12 +248,23 @@ jobs:
 
           gh release view $tag *> $null
           if ($LASTEXITCODE -eq 0) {
+            if ($env:VIMP_TEST_REPO) {
+              $draft = gh release view $tag --json isDraft --jq .isDraft
+              if ($LASTEXITCODE -ne 0 -or $draft.Trim() -ne 'true') { throw "test release $tag exists but is not a draft; refusing to replace published assets" }
+              $assets = gh release view $tag --json assets --jq '.assets[].name'
+              if ($LASTEXITCODE -ne 0) { throw "could not inspect draft release assets for $tag" }
+              if ($assets -contains 'SHA256SUMS.txt.sig') {
+                gh release delete-asset $tag 'SHA256SUMS.txt.sig' --yes
+                if ($LASTEXITCODE) { throw "could not remove the stale signature asset from draft $tag" }
+              }
+            }
             Write-Host "Release $tag already exists: replacing its zip, Setup and SHA256SUMS.txt only."
             gh release upload $tag $zip $setup $sumsFile --clobber
           } else {
             $flags = @('--title', "VI:MP v$ver", '--notes-file', $notes)
             if ('${{ github.ref_type }}' -eq 'tag') { $flags += '--verify-tag' } else { $flags += @('--target', '${{ github.sha }}') }
             if ('${{ steps.ver.outputs.prerelease }}' -eq 'true') { $flags += @('--prerelease', '--latest=false') } else { $flags += '--latest' }
+            if ($env:VIMP_TEST_REPO) { $flags += '--draft' }
             gh release create $tag $zip $setup $sumsFile @flags
           }
           if ($LASTEXITCODE) { throw 'publishing the release failed' }

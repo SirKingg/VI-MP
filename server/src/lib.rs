@@ -528,6 +528,7 @@ fn owner_reason(r: u8) -> &'static str {
 pub struct Core {
     pub cfg: Config,
     players: BTreeMap<u16, Player>,
+    admin_players: HashSet<u16>,
     by_addr: HashMap<SocketAddr, u16>,
     entities: BTreeMap<u16, Entity>,
     next_id: u16,
@@ -623,6 +624,7 @@ impl Core {
         Core {
             cfg,
             players: BTreeMap::new(),
+            admin_players: HashSet::new(),
             by_addr: HashMap::new(),
             entities: BTreeMap::new(),
             next_id: 0,
@@ -2152,7 +2154,22 @@ impl Core {
 
     /// Every player in the server, as KIND_PLAYERS carries them: the in-game list shows the far ones too.
     fn roster(&self) -> Vec<u8> {
-        blob::players(self.players.iter().map(|(&id, p)| (id, p.name.as_str())))
+        let mut body = blob::players(self.players.iter().map(|(&id, p)| (id, p.name.as_str())));
+        let admins: Vec<u16> = self.players.keys().copied().filter(|id| self.admin_players.contains(id)).collect();
+        body.extend_from_slice(b"VAD1");
+        body.extend_from_slice(&(admins.len() as u16).to_le_bytes());
+        for id in admins {
+            body.extend_from_slice(&id.to_le_bytes());
+        }
+        body
+    }
+
+    pub fn set_admin_players(&mut self, ids: impl IntoIterator<Item = u16>) {
+        let admins: HashSet<u16> = ids.into_iter().filter(|id| self.players.contains_key(id)).collect();
+        if admins != self.admin_players {
+            self.admin_players = admins;
+            self.roster_news();
+        }
     }
 
     /// Someone joined or left: the whole list again to every player that lists them (HELLO_PLAYERS). A name is
@@ -2191,6 +2208,7 @@ impl Core {
     pub fn drop_player(&mut self, id: u16, why: &str) {
         let key = self.pvp_key(id);
         let Some(p) = self.players.remove(&id) else { return };
+        self.admin_players.remove(&id);
         self.pvp.leave(&key, self.now);
         self.by_addr.remove(&p.addr);
         self.limits.forget(id);

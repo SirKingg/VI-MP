@@ -64,7 +64,7 @@ without a native that is not tested yet.
 | `ui_scale` | 1 | everything bigger or smaller (0.5 to 3) |
 | `tags` | 1 | 0: no tags |
 | `chat` | 1 | 0: no chat lines are shown and T does nothing |
-| `chat_key` | Enter | the key that opens the chat: Enter (the main one or the keypad's), a letter, a digit or F1 to F24 |
+| `chat_key` | T | the key that opens the chat: Enter (the main one or the keypad's), a letter, a digit or F1 to F24; Enter sends the line |
 | `chat_style` | new | `classic`: the chat as it was before (the keys of the entry line stay) |
 | `chat_lines` | 7 | lines shown while not typing (1 to 30) |
 | `chat_lines_typing` | 12 | lines shown while typing (1 to 40) |
