@@ -2,6 +2,7 @@
 //
 //   vimp-server --bind 127.0.0.1:7799 --cfg <server.cfg>
 //   scripts_test [127.0.0.1:7799] [seconds 12]
+//   scripts_test --world-clock-test: offline resource ownership integration, no network.
 //
 // One client: joins, says HELLO_SCRIPTS, gets the resources and runs their client scripts here,
 // with natives answered by stubs (zeros; PlayerPedId a ped, GetEntityCoords a fixed place).
@@ -34,6 +35,8 @@ uint64_t g_pushed[16];
 int g_pushedN = 0;
 int g_blipsAdded = 0, g_blipsRemoved = 0;
 uint64_t g_lastRemoved = 0;
+std::vector<char> g_worldCalls;
+bool g_releaseOk = true;
 }  // namespace
 
 VH_API void nativeInit(uint64_t id) {
@@ -46,6 +49,9 @@ VH_API void nativePush64(uint64_t v) {
 }
 VH_API uint64_t* nativeCall() {
     memset(g_cells, 0, sizeof g_cells);
+    if (g_nativeId == 0x04D21127C5AD3A60ull || g_nativeId == 0x6D40C881B2E5A6F3ull ||
+        g_nativeId == 0x5E2192A205C1C357ull)
+        g_worldCalls.push_back('N');
     if (g_nativeId == 0x6471F11FF69D8A77ull) {  // PLAYER_PED_ID
         g_cells[0] = 0x1111;
         g_cells[1] = 0x2222;
@@ -156,6 +162,43 @@ void receive() {
 }  // namespace
 
 int main(int argc, char** argv) {
+    // Offline integration through the real Lua/native dispatcher: no socket, server, or game.
+    if (argc > 1 && std::string(argv[1]) == "--world-clock-test") {
+        scripts::Env env;
+        env.log = [](const char* line) { printf("%s\n", line); };
+        env.releaseWorldClock = []() { g_worldCalls.push_back('R'); return g_releaseOk; };
+        scripts::init(env, "");
+        auto put = [](std::vector<uint8_t>& b, const std::string& s) {
+            b.push_back(static_cast<uint8_t>(s.size()));
+            b.push_back(static_cast<uint8_t>(s.size() >> 8));
+            b.insert(b.end(), s.begin(), s.end());
+        };
+        std::vector<uint8_t> file;
+        put(file, "clock_test"); put(file, "client.lua");
+        const std::string source =
+            "SetClockTime(2, 26, 0, false)\n"
+            "PauseClock(true, false)\n"
+            "Citizen.InvokeNative(0x04D21127C5AD3A60, 3, 0, 0, false)\n"
+            "SetCurrWeatherState(1, 2, 0.5, true)\n"
+            "RegisterCommand('clock_fail', function() PauseClock(true, false) end, false)\n";
+        file.insert(file.end(), source.begin(), source.end());
+        scripts::onBlob(3, file);  // KIND_FILE
+        std::vector<uint8_t> start;
+        put(start, "clock_test"); put(start, "client.lua");
+        scripts::onBlob(4, start);  // KIND_START
+        bool ordered = scripts::running() == 1 && scripts::lastError().empty() &&
+                       g_worldCalls == std::vector<char>{'R','N','R','N','R','N','R','N'} &&
+                       scripts::worldTouchedAgoMs() < 10000;
+        g_worldCalls.clear();
+        g_releaseOk = false;
+        bool handled = scripts::command("clock_fail");
+        bool failedSafely = handled && g_worldCalls == std::vector<char>{'R'} &&
+                            scripts::lastError().find("world clock release failed") != std::string::npos;
+        printf("%s release precedes named, hash, pause and weather natives\n", ordered ? "ok" : "FAIL");
+        printf("%s failed release prevents native and reports script error\n", failedSafely ? "ok" : "FAIL");
+        scripts::reset();
+        return ordered && failedSafely ? 0 : 1;
+    }
     std::string addr = argc > 1 ? argv[1] : "127.0.0.1:7799";
     int seconds = argc > 2 ? atoi(argv[2]) : 12;
     WSADATA wsa;

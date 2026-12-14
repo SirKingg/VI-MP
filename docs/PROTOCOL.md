@@ -157,7 +157,13 @@ cycle; auto starts it again) and worldscale <ms> change them too. With world syn
 precedence and applies its own permissions; the builtin is not advertised when world sync is off. Official 0.3.0
 clients route `/time` to the server when they can read its command list from `/info.json`; otherwise they may
 run their old local command instead. A client that sends HELLO_WORLD (39) is sent WORLD (40) at once, every 30 s and on each change.
-Once a second it sets its clock when it is 2 minutes or more off (or stands still) and says the weather again; a new
+The client holds the native clock with PAUSE_CLOCK and advances the world's time at second precision each frame
+from the server's time and scale, rather than relying on the native clock's rate and correcting two-minute drift.
+This does not pause the game simulation. New WORLD packets, including intentional backward time changes, replace
+the time anchor immediately. Disabling world sync, disconnecting, or receiving `off` releases the clock hold.
+Before a resource sets time or weather, the client releases only its own hold; a resource's subsequent PauseClock
+is not undone. It resumes server time after the existing 10-second ownership window.
+It says the weather again once a second; a new
 weather comes in over `vimp_weather_blend` seconds (SET_CURR_WEATHER_STATE each frame; 0, or a 10-byte WORLD from an
 earlier server: at once). A resource that sets the time or weather itself (vimp-timeweather, a trainer:
 SetClockTime, PauseClock, SetWeatherType and the like) wins: while one did in the last 10 s the client sets nothing.

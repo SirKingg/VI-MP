@@ -2,9 +2,10 @@
 // Included by vimp.cpp inside its anonymous namespace.
 //
 // The server says the time of day and how fast it runs (or that there is no clock: each game keeps its own), the
-// weather and how long a change of it takes (KIND_WORLD: on joining, every 30 s and on each change). Once a second
-// the game's clock is set when it is 2 minutes or more off (or the server's stands still) and the weather is said
-// again (the game's own scripts change it now and then). A new weather comes in over the blend's seconds
+// weather and how long a change of it takes (KIND_WORLD: on joining, every 30 s and on each change). The native clock
+// is held while we own it; each frame advances its seconds from the server's time, independent of the native rate.
+// Weather is said again once a second (the game's own scripts change it now and then). A new weather blends over
+// the server's requested seconds
 // (SET_CURR_WEATHER_STATE, each frame), else at once. A resource that sets the time or weather itself
 // (vimp-timeweather, the trainer) wins: while one did in the last 10 s, this sets nothing.
 #pragma once
@@ -19,7 +20,7 @@ constexpr uint64_t kSetCurrWeatherState = 0x5E2192A205C1C357ull;
 struct World {
     bool have = false;
     uint64_t at = 0;              // when it came (nowMs)
-    double minute = 0;            // minute of the day then
+    uint32_t second = 0;          // second of the day then (WORLD has integer seconds)
     uint16_t msPerMinute = 2000;  // 0: stands still
     bool noClock = false;         // each game keeps its own clock
     uint32_t weather = 0;         // 0: the game's own
@@ -27,8 +28,9 @@ struct World {
 };
 World g_w;
 uint64_t g_appliedAt = 0;
+uint64_t g_clockAt = 0;
 bool g_yielded = false, g_broken = false, g_paused = false, g_force = true;
-uint16_t g_scaleSet = 0;
+int g_clockSecond = -1;
 // The weather we last put on (0: none yet), and a change coming in: from, to, since when, how long.
 uint32_t g_shown = 0;
 struct Blend {
@@ -44,10 +46,19 @@ void hello() {
     if (g_cfg.worldSync) sendBlob(KIND_HELLO_WORLD, {});
 }
 
-void unpause() {
-    if (!g_paused) return;
-    __try { vh::invoke<void>(0x6D40C881B2E5A6F3ull, FALSE, FALSE); } __except (EXCEPTION_EXECUTE_HANDLER) {}  // PAUSE_CLOCK
+bool unpause() {
+    if (!g_paused) return true;
+    __try { vh::invoke<void>(0x6D40C881B2E5A6F3ull, FALSE, FALSE); }  // PAUSE_CLOCK
+    __except (EXCEPTION_EXECUTE_HANDLER) {
+        if (!g_broken) logf("world: off: releasing PAUSE_CLOCK failed (guarded)");
+        g_broken = true;
+        return false;
+    }
     g_paused = false;
+    g_clockSecond = -1;
+    g_clockAt = 0;
+    g_force = true;
+    return true;
 }
 
 // We join (again): nothing said yet; a clock we stopped runs again.
@@ -55,6 +66,7 @@ void reset() {
     unpause();
     g_w = World{};
     g_blend = Blend{};
+    g_clockSecond = -1;
     g_force = true;
 }
 
@@ -64,7 +76,7 @@ bool onBlob(uint8_t kind, const std::vector<uint8_t>& b, uint64_t now) {
     World w;
     w.have = true;
     w.at = now;
-    w.minute = b[0] * 60.0 + b[1] + b[2] / 60.0;
+    w.second = b[0] * 3600u + b[1] * 60u + b[2];
     w.noClock = (b[3] & 2) != 0;
     w.msPerMinute = (b[3] & 1) ? 0 : static_cast<uint16_t>(b[4] | b[5] << 8);
     std::memcpy(&w.weather, b.data() + 6, 4);
@@ -81,21 +93,18 @@ bool onBlob(uint8_t kind, const std::vector<uint8_t>& b, uint64_t now) {
     return true;
 }
 
-// The server's minute of the day at `now`.
-double minuteNow(uint64_t now) {
-    double m = g_w.minute;
-    if (g_w.msPerMinute) m += static_cast<double>(now - g_w.at) / g_w.msPerMinute;
-    return std::fmod(m, 1440.0);
+// Integer packet seconds and elapsed milliseconds avoid rounding an exact second down at minute boundaries.
+int secondNow(uint64_t now) {
+    uint64_t elapsed = g_w.msPerMinute ? (now - g_w.at) * 60 / g_w.msPerMinute : 0;
+    return static_cast<int>((g_w.second + elapsed) % 86400);
 }
 
-bool applyClock(int h, int m, int s, bool setClock, bool frozen, uint16_t scale) {
+bool applyClock(int h, int m, int s, bool setClock) {
     __try {
-        if (scale && scale != g_scaleSet && nativeExists(0xB7253097FB1124C7ull)) {
-            vh::invoke<void>(0xB7253097FB1124C7ull, static_cast<int>(scale));  // _SET_MILLISECONDS_PER_GAME_MINUTE
-            g_scaleSet = scale;
-        }
+        if (!g_paused && (!nativeExists(0x04D21127C5AD3A60ull) || !nativeExists(0x6D40C881B2E5A6F3ull)))
+            return false;
         if (setClock) vh::invoke<void>(0x04D21127C5AD3A60ull, h, m, s, FALSE);  // SET_CLOCK_TIME
-        vh::invoke<void>(0x6D40C881B2E5A6F3ull, frozen ? TRUE : FALSE, FALSE);  // PAUSE_CLOCK
+        vh::invoke<void>(0x6D40C881B2E5A6F3ull, TRUE, FALSE);  // PAUSE_CLOCK: the server advances it, not the native rate
         return true;
     } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
@@ -161,6 +170,7 @@ void traceStep(uint64_t now) {
 }
 
 void off(const char* what) {
+    unpause();
     g_broken = true;
     logf("world: off: %s failed (guarded)", what);
 }
@@ -174,24 +184,15 @@ void summary(uint64_t now) {
     g_clockSets = g_weatherChanges = g_yields = 0;
 }
 
-// Every frame: a weather coming in moves on each frame; the rest once a second.
+// Every frame: drive the world's clock; weather is refreshed once a second.
 void step(uint64_t now) {
-    if (!g_cfg.worldSync || !g_w.have || g_broken || g_myId < 0) return;
-    summary(now);
-    if (g_blend.to) {
-        float share = g_blend.ms ? static_cast<float>(now - g_blend.since) / g_blend.ms : 1.f;
-        if (share >= 1.f) {
-            if (!sayWeather(g_blend.to)) return off("SET_WEATHER_TYPE");
-            g_blend = Blend{};
-        } else if (!blendWeather(g_blend.from, g_blend.to, share)) {
-            logf("world: SET_CURR_WEATHER_STATE failed (guarded): weather changes at once from now on");
-            g_w.blendS = 0;
-            g_blend.ms = 0;
-        }
+    if (!g_cfg.worldSync || !g_w.have || g_myId < 0) {
+        unpause();
+        return;
     }
-    if (g_appliedAt && now - g_appliedAt < 1000) return;
-    const uint64_t previousApply = g_appliedAt;
-    g_appliedAt = now;
+    if (g_broken) return;
+    summary(now);
+    const uint64_t previousApply = g_clockAt;
     if (scripts::worldTouchedAgoMs() < kYieldMs) {
         if (!g_yielded) {
             g_yielded = true;
@@ -208,19 +209,19 @@ void step(uint64_t now) {
         logf("world: no resource set the time or weather for %llu s: the server's clock again", (unsigned long long)(kYieldMs / 1000));
     }
     if (g_w.noClock) {
-        unpause();
+        if (!unpause()) return;
     } else {
-        double want = minuteNow(now);
-        int h = static_cast<int>(want / 60) % 24, m = static_cast<int>(want) % 60;
-        int s = static_cast<int>((want - std::floor(want)) * 60) % 60;
+        int second = secondNow(now);
+        int h = second / 3600, m = second / 60 % 60, s = second % 60;
         int gh = 0, gm = 0;
         if (!clockNow(gh, gm)) return off("GET_CLOCK_HOURS");
+        if (gh < 0 || gh > 23 || gm < 0 || gm > 59) return off("invalid game clock");
         int diff = std::abs((gh * 60 + gm) - (h * 60 + m));
         if (diff > 720) diff = 1440 - diff;
         bool frozen = g_w.msPerMinute == 0;
-        bool setClock = g_force || frozen || diff >= 2;
+        bool setClock = g_force || second != g_clockSecond || diff != 0;
         const uint64_t traceAt = g_trace.active ? nowMs() : now;
-        const bool tracing = g_trace.active && !g_trace.expired(traceAt) && setClock;
+        const bool tracing = g_trace.active && !g_trace.expired(traceAt) && setClock && (g_force || diff != 0);
         if (tracing)
             logf("clock trace: monotonic=%llu ms SET_CLOCK_TIME attempt before=%02d:%02d target=%02d:%02d:%02d "
                  "target_minus_before=%+d min force=%d frozen=%d drift_ge_2=%d scale=%u ms/game_min "
@@ -229,7 +230,7 @@ void step(uint64_t now) {
                  (int)g_force, (int)frozen, (int)(diff >= 2), g_w.msPerMinute,
                  (unsigned long long)(now - g_w.at), previousApply ? "" : "unknown/",
                  (unsigned long long)(previousApply ? now - previousApply : 0));
-        bool applied = applyClock(h, m, s, setClock, frozen, g_w.msPerMinute);
+        bool applied = applyClock(h, m, s, setClock);
         if (tracing) {
             int ah = 0, am = 0;
             if (clockNow(ah, am) && ah >= 0 && ah <= 23 && am >= 0 && am <= 59)
@@ -243,11 +244,28 @@ void step(uint64_t now) {
                      (unsigned long long)nowMs(), (int)applied);
         }
         if (!applied) return off("a clock native");
+        g_clockAt = now;
+        g_clockSecond = second;
         if (setClock && !frozen) ++g_clockSets;
         if (setClock && !frozen && (g_force || diff >= 5)) logf("world: clock set to %02d:%02d (it was %02d:%02d)", h, m, gh, gm);
-        g_paused = frozen;
+        if (!g_paused)
+            logf("world: clock driven from server time each frame (%u ms/game_min); native clock held", g_w.msPerMinute);
+        g_paused = true;
     }
     g_force = false;
+    if (g_blend.to) {
+        float share = g_blend.ms ? static_cast<float>(now - g_blend.since) / g_blend.ms : 1.f;
+        if (share >= 1.f) {
+            if (!sayWeather(g_blend.to)) return off("SET_WEATHER_TYPE");
+            g_blend = Blend{};
+        } else if (!blendWeather(g_blend.from, g_blend.to, share)) {
+            logf("world: SET_CURR_WEATHER_STATE failed (guarded): weather changes at once from now on");
+            g_w.blendS = 0;
+            g_blend.ms = 0;
+        }
+    }
+    if (g_appliedAt && now - g_appliedAt < 1000) return;
+    g_appliedAt = now;
     if (!g_w.weather) return;
     if (g_w.weather != g_shown) {
         ++g_weatherChanges;

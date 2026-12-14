@@ -56,6 +56,8 @@ struct Env {
     std::string (*clientConvar)(const std::string& name) = nullptr;
     // IsPauseMenuActive: the game's pause menu is up (pausekeep.h sees the game ask to pause); null: never.
     bool (*pauseMenu)() = nullptr;
+    // Release world-sync's clock hold before a resource changes time or weather, without undoing its own pause.
+    bool (*releaseWorldClock)() = nullptr;
     // scripts=0 in vimp.ini: onBlob takes nothing.
     bool enabled = true;
 };

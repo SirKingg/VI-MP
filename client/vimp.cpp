@@ -7188,6 +7188,7 @@ void scriptMain() {
         // Resource pages (nui.h): the vimp.exe that started the game says where it is (VIMP_NUI_HOST).
         env.nuiHost = iniString("nui_host", "");
         env.pauseMenu = []() { return pausekeep::menuUp(); };
+        env.releaseWorldClock = []() { return wsync::unpause(); };
         // Convars the client sets for its resources (vimp_client_*): what it already does itself.
         env.clientConvar = [](const std::string& name) -> std::string {
             if (name == "vimp_client_player_blips") return g_cfg.playerBlips ? "1" : "0";

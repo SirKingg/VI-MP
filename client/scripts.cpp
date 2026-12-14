@@ -906,14 +906,18 @@ std::atomic<uint64_t> g_worldTouchedAt{0};
 bool setsWorld(const char* name) {
     static const char* const kPrefixes[] = {"SetClock", "PauseClock", "AddToClockTime", "AdvanceClockTime", "SetWeather",
                                             "SetOverrideWeather", "ClearOverrideWeather", "ClearWeatherTypePersist",
-                                            "SetMillisecondsPerGameMinute"};
+                                            "SetMillisecondsPerGameMinute", "SetCurrWeatherState", "SetRandomWeatherType"};
     for (const char* p : kPrefixes)
         if (std::strncmp(name, p, std::strlen(p)) == 0) return true;
     return false;
 }
 
 int callTyped(lua_State* L, const NativeDef* d, int first) {
-    if (setsWorld(d->name)) g_worldTouchedAt.store(GetTickCount64(), std::memory_order_relaxed);
+    if (setsWorld(d->name)) {
+        if (g_env.releaseWorldClock && !g_env.releaseWorldClock())
+            return luaL_error(L, "world clock release failed before %s", d->name);
+        g_worldTouchedAt.store(GetTickCount64(), std::memory_order_relaxed);
+    }
     // Nothing here raises a Lua error before the results: it would jump over `strs`.
     struct Slot {
         alignas(16) uint8_t bytes[32];

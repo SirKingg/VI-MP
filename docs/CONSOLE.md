@@ -45,7 +45,10 @@ as `/<line>`, as if typed in the chat.
 Reproduce the clock jump while it is active, then find `clock trace:` lines in the current `vimp*.log` beside
 `vimp.asi` (the startup line identifies the log name). They include monotonic timestamps, sampled game-minute
 changes, gaps in sampling, and each world-sync SET_CLOCK_TIME attempt and immediate readback, its server target,
-signed minute differences, scale, packet age, application interval, and force/frozen/drift causes. A positive signed
+signed minute differences, scale, packet age, application interval, and force/frozen/drift causes. With the
+server-driven clock, ordinary second advances are not logged as corrections: attempts are logged on acquisition or
+when the observed game minute differs from the target. The scale is the server's requested rate, not a verified
+native rate. A positive signed
 difference is forward, using the shortest path around midnight; exactly 12 hours is treated as positive.
 The trace also stops if the clock cannot be read or returns an invalid hour or minute.
 
