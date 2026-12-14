@@ -234,8 +234,8 @@ int wmain(int argc, wchar_t** argv) {
             if (pass == 0) {
                 g_chat.clear();
                 chatLine("", "Tomas R. joined the server", kMist);
-                chatLine("Lucia", "heading to the port, race at 10", kAqua);
-                chatLine("Mateo", "/me waves from the pier", kSunset);
+                chatLine("Lucia", "heading to the port, race at 10", kAqua, true);
+                chatLine("Mateo", "/me waves from the pier", kSunset, true);
                 chatLine("Tomas R.", "on my way, I am in Ocean Beach. Somebody bring the fast car, the long bridge "
                                      "is closed and we go around by the highway past the stadium", kFlamingo);
                 chatNote("ping", "48 ms to 203.0.113.10:7788");
