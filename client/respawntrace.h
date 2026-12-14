@@ -53,4 +53,43 @@ struct Trace {
     }
 };
 
+// Game clock (GET_GAME_TIMER) against our wall clock over windows of at least kClockWindow: tells a slowed
+// (slow motion), stopped (paused) or normal game while dead, which the screen state alone cannot.
+constexpr uint64_t kClockWindow = 1000;
+enum class Rate { Unknown, Stopped, Slowed, Normal, Fast };
+inline const char* rateName(Rate r) {
+    switch (r) {
+        case Rate::Stopped: return "stopped";
+        case Rate::Slowed: return "slowed";
+        case Rate::Normal: return "normal";
+        case Rate::Fast: return "fast";
+        default: return "unknown";
+    }
+}
+struct Clock {
+    bool have = false;
+    uint64_t wall0 = 0;
+    int64_t game0 = 0;
+    Rate rate = Rate::Unknown;
+    int permille = -1;  // game ms per 1000 wall ms over the last window (-1: none yet)
+    void reset() { *this = Clock{}; }
+    Rate feed(uint64_t wall, int64_t game) {
+        if (!have || wall < wall0 || game < game0) {
+            have = true;
+            wall0 = wall;
+            game0 = game;
+            return rate;
+        }
+        uint64_t dw = wall - wall0;
+        if (dw < kClockWindow) return rate;
+        int64_t dg = game - game0;
+        int64_t w = static_cast<int64_t>(dw);
+        permille = static_cast<int>(dg * 1000 / w);
+        rate = dg * 10 < w ? Rate::Stopped : dg * 10 < w * 9 ? Rate::Slowed : dg * 10 > w * 11 ? Rate::Fast : Rate::Normal;
+        wall0 = wall;
+        game0 = game;
+        return rate;
+    }
+};
+
 }  // namespace respawntrace

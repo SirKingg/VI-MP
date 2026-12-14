@@ -94,10 +94,84 @@ bool walk(std::vector<std::pair<int, uint32_t>>& out, bool* truncated = nullptr)
     } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
 
+// Read-only signals that may date the death screen (slow motion, cameras, fades); all guarded, none required.
+constexpr uint64_t kGameTimer = 0x582C0998B0981713ull;    // GET_GAME_TIMER
+constexpr uint64_t kFadingOut = 0x184772FFFD0C6410ull;    // IS_SCREEN_FADING_OUT
+constexpr uint64_t kFadingIn = 0x005D10DBF313339Cull;     // IS_SCREEN_FADING_IN
+constexpr uint64_t kFadedOut = 0x20D007B80AB8D37Full;     // IS_SCREEN_FADED_OUT
+constexpr uint64_t kPlayerPlaying = 0x93551A734004CA67ull;  // IS_PLAYER_PLAYING(player)
+constexpr uint64_t kGameplayCam = 0xB7CB1BED799F158Eull;  // IS_GAMEPLAY_CAM_RENDERING
+constexpr uint64_t kRagdoll = 0xA7E3A4AAB81B1688ull;      // IS_PED_RAGDOLL(ped)
+constexpr uint64_t kHealth = 0x158C3F087DC97878ull;       // GET_ENTITY_HEALTH(entity)
+respawntrace::Clock g_traceClock;
+int g_traceSignals = -1;
+bool g_traceSignalsOn = false;
+
+bool signalNativesAvailable() {
+    __try {
+        const uint64_t ids[] = {kGameTimer, kFadingOut, kFadingIn, kFadedOut, kPlayerPlaying, kGameplayCam, kRagdoll, kHealth};
+        for (auto id : ids) if (!nativeExists(id)) return false;
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+
+struct Signals {
+    bool fadingOut = false, fadingIn = false, fadedOut = false, cam = false;
+    bool ped = false, playing = false, ragdoll = false;
+    int health = 0;
+    int64_t game = 0;
+};
+bool readSignals(Ped me, bool loading, Signals& s) {
+    __try {
+        s.game = vh::invoke<int>(kGameTimer);
+        if (loading) return true;
+        s.fadingOut = vh::invoke<BOOL>(kFadingOut) != 0;
+        s.fadingIn = vh::invoke<BOOL>(kFadingIn) != 0;
+        s.fadedOut = vh::invoke<BOOL>(kFadedOut) != 0;
+        s.cam = vh::invoke<BOOL>(kGameplayCam) != 0;
+        s.playing = vh::invoke<BOOL>(kPlayerPlaying, PLAYER::GET_PLAYER_INDEX()) != 0;
+        s.ped = me.valid() && ENTITY::DOES_ENTITY_EXIST(me);
+        if (s.ped) {
+            s.ragdoll = vh::invoke<BOOL>(kRagdoll, me) != 0;
+            s.health = vh::invoke<int>(kHealth, me);
+        }
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+
+void traceSignals(Ped me, bool loading, uint64_t now, uint64_t elapsed) {
+    if (!g_traceSignalsOn) return;
+    Signals s;
+    if (!readSignals(me, loading, s)) {
+        g_traceSignalsOn = false;
+        logf("respawn trace: t=%llu ms signal native failed; signals disabled", (unsigned long long)elapsed);
+        return;
+    }
+    auto rate = g_traceClock.feed(now, s.game);
+    int mask = static_cast<int>(rate) | (loading ? 8 : 0) | (s.fadingOut ? 16 : 0) | (s.fadingIn ? 32 : 0) |
+               (s.fadedOut ? 64 : 0) | (s.cam ? 128 : 0) | (s.playing ? 256 : 0) | (s.ped ? 512 : 0) |
+               (s.ragdoll ? 1024 : 0) | (s.health > 0 ? 2048 : 0);
+    if (mask == g_traceSignals) return;
+    g_traceSignals = mask;
+    if (loading) {
+        logf("respawn trace: t=%llu ms signals loading clock=%s(%d)", (unsigned long long)elapsed,
+             respawntrace::rateName(rate), g_traceClock.permille);
+        return;
+    }
+    logf("respawn trace: t=%llu ms signals clock=%s(%d) fading_out=%d fading_in=%d faded_out=%d gameplay_cam=%d "
+         "playing=%d ped=%d ragdoll=%d health=%d",
+         (unsigned long long)elapsed, respawntrace::rateName(rate), g_traceClock.permille, (int)s.fadingOut,
+         (int)s.fadingIn, (int)s.fadedOut, (int)s.cam, (int)s.playing, (int)s.ped, (int)s.ragdoll, s.ped ? s.health : -1);
+}
+
 void traceCommand(const std::vector<std::string>& words, uint64_t now) {
     if (words.size() == 1) {
         g_respawnTrace.start(now);
-        logf("respawn trace: started; 120 s maximum, sampling is not continuous");
+        g_traceClock.reset();
+        g_traceSignals = -1;
+        g_traceSignalsOn = signalNativesAvailable();
+        logf("respawn trace: started; 120 s maximum, sampling is not continuous; signals %s",
+             g_traceSignalsOn ? "on (clock permille = game ms per 1000 ms)" : "unavailable");
         kit::chatLine("respawn trace", "started for 120 s; stop with respawntrace stop", kit::kSun);
     } else if (words.size() == 2 && words[1] == "stop") {
         if (g_respawnTrace.active) logf("respawn trace: stopped by user");
@@ -132,6 +206,7 @@ void traceStep(Ped me, uint64_t now) {
     if (!safe && d.changed)
         logf("respawn trace: t=%llu ms threads unobservable (screen, ped, settling or iterator unavailable)",
              (unsigned long long)d.elapsed);
+    if (d.sample) traceSignals(me, loading, now, d.elapsed);
     if (!d.snapshot) return;
     std::vector<std::pair<int, uint32_t>> threads;
     bool truncated = false;

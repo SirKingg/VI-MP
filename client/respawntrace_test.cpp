@@ -37,5 +37,19 @@ int main() {
     check(t.observe(200000, 1, true).snapshot, "restart snapshot");
     check(t.observe(319999, 2, true).sample, "before deadline");
     check(t.observe(320000, 1, true).expired, "exact deadline");
+
+    Clock c;
+    check(c.feed(0, 5000) == Rate::Unknown && c.permille == -1, "clock: first sample only starts a window");
+    check(c.feed(999, 5999) == Rate::Unknown, "clock: no rate before a full window");
+    check(c.feed(1000, 6000) == Rate::Normal && c.permille == 1000, "clock: game clock with the wall: normal");
+    check(c.feed(2000, 6200) == Rate::Slowed && c.permille == 200, "clock: a fifth of the wall: slowed");
+    check(c.feed(3000, 6250) == Rate::Stopped && c.permille == 50, "clock: under a tenth: stopped");
+    check(c.feed(3500, 6250) == Rate::Stopped, "clock: keeps the last rate inside a window");
+    check(c.feed(4000, 6260) == Rate::Stopped, "clock: still while the wall moves: stopped");
+    check(c.feed(5000, 7400) == Rate::Fast, "clock: catching up after a stall: fast");
+    check(c.feed(6000, 7300) == Rate::Fast && c.permille == 1140, "clock: going back restarts the window");
+    check(c.feed(7000, 8300) == Rate::Normal && c.permille == 1000, "clock: measured again after the restart");
+    c.reset();
+    check(!c.have && c.rate == Rate::Unknown, "clock: reset");
     return failures ? 1 : 0;
 }
