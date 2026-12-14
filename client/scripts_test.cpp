@@ -173,6 +173,18 @@ int main(int argc, char** argv) {
             b.push_back(static_cast<uint8_t>(s.size() >> 8));
             b.insert(b.end(), s.begin(), s.end());
         };
+        std::vector<uint8_t> rejectedFile;
+        put(rejectedFile, "clock_rejected"); put(rejectedFile, "client.lua");
+        const std::string rejectedSource =
+            "assert(not pcall(Citizen.InvokeNative, {}, true))\n"
+            "assert(not pcall(Citizen.InvokeNative, 0, true))\n";
+        rejectedFile.insert(rejectedFile.end(), rejectedSource.begin(), rejectedSource.end());
+        scripts::onBlob(3, rejectedFile);
+        std::vector<uint8_t> rejectedStart;
+        put(rejectedStart, "clock_rejected"); put(rejectedStart, "client.lua");
+        scripts::onBlob(4, rejectedStart);
+        bool rejectedUntouched = scripts::lastError().empty() && g_worldCalls.empty() &&
+                                 scripts::worldTouchedAgoMs() == UINT64_MAX;
         std::vector<uint8_t> file;
         put(file, "clock_test"); put(file, "client.lua");
         const std::string source =
@@ -180,24 +192,34 @@ int main(int argc, char** argv) {
             "PauseClock(true, false)\n"
             "Citizen.InvokeNative(0x04D21127C5AD3A60, 3, 0, 0, false)\n"
             "SetCurrWeatherState(1, 2, 0.5, true)\n"
+            "RegisterCommand('clock_coerce', function() SetClockTime({}, nil, false, nil) end, false)\n"
             "RegisterCommand('clock_fail', function() PauseClock(true, false) end, false)\n";
         file.insert(file.end(), source.begin(), source.end());
         scripts::onBlob(3, file);  // KIND_FILE
         std::vector<uint8_t> start;
         put(start, "clock_test"); put(start, "client.lua");
         scripts::onBlob(4, start);  // KIND_START
-        bool ordered = scripts::running() == 1 && scripts::lastError().empty() &&
+        bool ordered = scripts::running() == 2 && scripts::lastError().empty() &&
                        g_worldCalls == std::vector<char>{'R','N','R','N','R','N','R','N'} &&
+                       scripts::worldTouchedAgoMs() < 10000;
+        g_worldCalls.clear();
+        bool coerced = scripts::command("clock_coerce") && scripts::lastError().empty() &&
+                       g_worldCalls == std::vector<char>{'R','N'} && g_pushedN == 4 &&
+                       g_pushed[0] == 0 && g_pushed[1] == 0 && g_pushed[2] == 0 && g_pushed[3] == 0 &&
                        scripts::worldTouchedAgoMs() < 10000;
         g_worldCalls.clear();
         g_releaseOk = false;
         bool handled = scripts::command("clock_fail");
         bool failedSafely = handled && g_worldCalls == std::vector<char>{'R'} &&
                             scripts::lastError().find("world clock release failed") != std::string::npos;
+        printf("%s rejected Lua native id leaves clock ownership and yield window untouched\n",
+               rejectedUntouched ? "ok" : "FAIL");
+        printf("%s known-native argument coercion still calls the native and takes ownership\n",
+               coerced ? "ok" : "FAIL");
         printf("%s release precedes named, hash, pause and weather natives\n", ordered ? "ok" : "FAIL");
         printf("%s failed release prevents native and reports script error\n", failedSafely ? "ok" : "FAIL");
         scripts::reset();
-        return ordered && failedSafely ? 0 : 1;
+        return rejectedUntouched && coerced && ordered && failedSafely ? 0 : 1;
     }
     std::string addr = argc > 1 ? argv[1] : "127.0.0.1:7799";
     int seconds = argc > 2 ? atoi(argv[2]) : 12;
