@@ -577,7 +577,7 @@ inline void playerList(const std::vector<RowView>& rows, size_t more, const std:
         }
         // The name, cut to what is left.
         float nx = x + pad + u(24);
-        if (r.admin) { crown(nx, cy - u(7), u(16), 1); nx += u(21); }
+        if (r.admin) { crown(nx, cy - u(8), u(16), 1); nx += u(21); }
         float maxW = rx - stW - nx;
         std::wstring name = wide(r.name);
         bool cut = false;
@@ -1257,7 +1257,8 @@ inline void gameClockBadge(const std::string& value, const std::string& local) {
     stripe(x, y, w, u(4));
     rect(x + pad, y + h - u(1), w - 2 * pad, std::max(1.0f, u(1)), kMist, 0.24f);
     rect(x + w / 2 - u(7), y + u(11), std::max(1.0f, u(1)), u(13), kMist, 0.35f);
-    float tx = x + pad, labelY = y + u(4) + (h - u(4) - labelSize * 1.2f) / 2;
+    // Barlow's visible capitals sit higher than ViceHook's Segoe digits in their respective line boxes.
+    float tx = x + pad, labelY = y + u(4) + (h - u(4) - labelSize * 1.2f) / 2 + u(2);
     float valueY = y + u(4) + (h - u(4) - size * 1.25f) / 2;
     tx += text("GAME", tx, labelY, labelSize, XBOLD, kMist, 1, 0, false, 100) + u(10);
     plain(value, tx, valueY, size, kSand, 1);
