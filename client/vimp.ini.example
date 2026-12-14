@@ -142,8 +142,10 @@ debug_key=F11
 ; Other existing vimp.log entries may contain personal or server information: review before sharing any excerpt.
 ; EXPERIMENT: F8 "respawnblock" arms an optional one-death attempt to end only thread hash F024C932.
 ; It can break respawn, missions or game state; never test on an original save. Use an isolated copy and back up first.
-; It stops with "respawnblock stop", after 120 s armed, 30 s after death, 3 s visibly alive, a tick gap over 1.5 s,
-; iterator/native error, or 10 terminations. It never scans during loading or without a valid local player.
+; It stops with "respawnblock stop", after 120 s armed, 75 s after death, 12 s visibly alive, a tick gap over 1.5 s,
+; iterator/native error, or 128 terminations. Extra scans run only during a fade and for 3 s after visibility returns,
+; never during loading or without a valid local player. The existing freeroam scan runs independently.
+; The 120 s arm limit is absolute: death must occur within 45 s of arming to allow the full 75 s afterward.
 ; Death and threads can be missed between ticks, during loading, or if the game stops ticking. Disabling only stops
 ; future actions; it cannot undo a termination. Return by using a separately preserved signed test.4 installation;
 ; a shared game layer or mods folder may still affect both installations.

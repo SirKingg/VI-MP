@@ -232,9 +232,10 @@ void blockStep(Ped me, uint64_t now) {
         g_blockVisible = static_cast<int>(visible);
         logf("respawn block: screen faded_in=%d", g_blockVisible);
     }
-    if (r == respawnblock::Result::Recovered) { logf("respawn block: stopped: visible alive for 3 s"); return; }
-    if (r == respawnblock::Result::Death) logf("respawn block: death observed; scanning only F024C932");
-    if (r != respawnblock::Result::Scan && r != respawnblock::Result::Death) return;
+    if (r == respawnblock::Result::Recovered) { logf("respawn block: stopped: visible alive for 12 s"); return; }
+    if (r == respawnblock::Result::Death || r == respawnblock::Result::DeathScan)
+        logf("respawn block: death observed; extra scans only during fade and the 3 s after");
+    if (r != respawnblock::Result::Scan && r != respawnblock::Result::DeathScan) return;
     std::vector<std::pair<int, uint32_t>> threads;
     bool truncated = false;
     int self = thisThread();
