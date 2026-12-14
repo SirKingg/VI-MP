@@ -161,8 +161,16 @@ The client holds the native clock with PAUSE_CLOCK and advances the world's time
 from the server's time and scale, rather than relying on the native clock's rate and correcting two-minute drift.
 This does not pause the game simulation. New WORLD packets, including intentional backward time changes, replace
 the time anchor immediately. Disabling world sync, disconnecting, or receiving `off` releases the clock hold.
+Unchanged target seconds avoid redundant SET_CLOCK_TIME calls: at 2000 ms/min, normal running needs about
+30 sets per real second (at most one per frame), rather than a 1 Hz staircase of 30 game seconds. Two clock reads
+and one clock-hold call per frame monitor and maintain ownership; real native cost and lighting effects still need
+in-game validation.
 Before a resource sets time or weather, the client releases only its own hold; a resource's subsequent PauseClock
 is not undone. It resumes server time after the existing 10-second ownership window.
+If releasing the held clock faults, world sync is disabled for the session and the client makes at most three
+release attempts, at least one second apart, even while disconnected or world sync is off. Each failure is logged.
+After successful recovery, reconnecting permits world sync again. If all attempts fail, the log explicitly warns
+that the clock may remain held and a client restart is required; reconnecting does not renew an exhausted budget.
 It says the weather again once a second; a new
 weather comes in over `vimp_weather_blend` seconds (SET_CURR_WEATHER_STATE each frame; 0, or a 10-byte WORLD from an
 earlier server: at once). A resource that sets the time or weather itself (vimp-timeweather, a trainer:

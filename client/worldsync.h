@@ -31,6 +31,10 @@ uint64_t g_appliedAt = 0;
 uint64_t g_clockAt = 0;
 bool g_yielded = false, g_broken = false, g_paused = false, g_force = true;
 int g_clockSecond = -1;
+constexpr unsigned kReleaseAttempts = 3;
+constexpr uint64_t kReleaseRetryMs = 1000;
+unsigned g_releaseAttempts = 0;
+uint64_t g_releaseRetryAt = 0;
 // The weather we last put on (0: none yet), and a change coming in: from, to, since when, how long.
 uint32_t g_shown = 0;
 struct Blend {
@@ -48,13 +52,24 @@ void hello() {
 
 bool unpause() {
     if (!g_paused) return true;
+    uint64_t now = nowMs();
+    if (g_releaseAttempts >= kReleaseAttempts || (g_releaseAttempts && now < g_releaseRetryAt)) return false;
+    ++g_releaseAttempts;
     __try { vh::invoke<void>(0x6D40C881B2E5A6F3ull, FALSE, FALSE); }  // PAUSE_CLOCK
     __except (EXCEPTION_EXECUTE_HANDLER) {
-        if (!g_broken) logf("world: off: releasing PAUSE_CLOCK failed (guarded)");
+        logf("world: off: releasing PAUSE_CLOCK failed (guarded), attempt %u/%u",
+             g_releaseAttempts, kReleaseAttempts);
         g_broken = true;
+        g_releaseRetryAt = now + kReleaseRetryMs;
+        if (g_releaseAttempts == kReleaseAttempts)
+            logf("world: clock release exhausted: clock may remain held; no further native retries; restart client required");
         return false;
     }
+    if (g_releaseAttempts > 1)
+        logf("world: clock release recovered on attempt %u; world sync remains off until reconnect", g_releaseAttempts);
     g_paused = false;
+    g_releaseAttempts = 0;
+    g_releaseRetryAt = 0;
     g_clockSecond = -1;
     g_clockAt = 0;
     g_force = true;
@@ -63,9 +78,16 @@ bool unpause() {
 
 // We join (again): nothing said yet; a clock we stopped runs again.
 void reset() {
-    unpause();
+    bool released = unpause();
+    if (released && g_broken) {
+        logf("world: new session: previous clock released; world sync can be tried again");
+        g_broken = false;
+    }
     g_w = World{};
     g_blend = Blend{};
+    g_yielded = false;
+    g_shown = 0;
+    g_appliedAt = g_clockAt = 0;
     g_clockSecond = -1;
     g_force = true;
 }
@@ -186,6 +208,11 @@ void summary(uint64_t now) {
 
 // Every frame: drive the world's clock; weather is refreshed once a second.
 void step(uint64_t now) {
+    // Recovery must run before the disabled/broken guards, without reacquiring the clock after a fault.
+    if (g_paused && g_releaseAttempts) {
+        unpause();
+        return;
+    }
     if (!g_cfg.worldSync || !g_w.have || g_myId < 0) {
         unpause();
         return;

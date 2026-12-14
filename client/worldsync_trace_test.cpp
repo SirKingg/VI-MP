@@ -21,7 +21,7 @@ uint64_t fakeNow = 0;
 int gameHour = 0, gameMinute = 0, gameSecond = 0, sets = 0;
 bool clockPaused = false, scaleAvailable = true, clockAvailable = true;
 bool failRelease = false;
-int scaleCalls = 0, pauseCalls = 0;
+int scaleCalls = 0, pauseCalls = 0, releaseCalls = 0, clockReads = 0;
 uint64_t touchedAgo = 10000;
 double engineSeconds = 0;
 std::vector<std::string> lines;
@@ -48,13 +48,14 @@ void chatLine(const std::string&, const std::string&, uint32_t) {}
 namespace vh {
 template<typename R, typename... A> R invoke(uint64_t id, A... args) {
     if constexpr (std::is_same_v<R, int>) {
-        if (id == 0x3D4E6E6637D30DF7ull) return gameHour;
-        if (id == 0x47DC2440B1E9DDCEull) return gameMinute;
+        if (id == 0x3D4E6E6637D30DF7ull) { ++clockReads; return gameHour; }
+        if (id == 0x47DC2440B1E9DDCEull) { ++clockReads; return gameMinute; }
         return 0;
     } else {
         if constexpr (sizeof...(args) >= 1) {
             if (id == 0x6D40C881B2E5A6F3ull) {
                 bool pause = static_cast<bool>(std::get<0>(std::make_tuple(args...)));
+                if (!pause) ++releaseCalls;
                 if (!pause && failRelease) throw std::runtime_error("simulated release failure");
                 clockPaused = pause;
                 ++pauseCalls;
@@ -108,15 +109,12 @@ static void world(uint64_t now, int second, uint16_t scale, uint8_t flags = 0, b
 static void fresh() {
     wsync::reset();
     wsync::g_trace.stop();
-    wsync::g_broken = false;
-    wsync::g_yielded = false;
-    wsync::g_appliedAt = 0;
     touchedAgo = 10000;
     clockAvailable = true;
     failRelease = false;
     gameHour = gameMinute = gameSecond = 0;
     engineSeconds = 0;
-    sets = pauseCalls = scaleCalls = 0;
+    sets = pauseCalls = scaleCalls = releaseCalls = clockReads = 0;
     lines.clear();
     g_myId = 1;
     g_cfg.worldSync = true;
@@ -264,7 +262,65 @@ int main() {
     failRelease = true;
     check(!wsync::unpause() && wsync::g_broken && contains("releasing PAUSE_CLOCK failed"),
           "clock release failure is reported instead of claiming successful handoff");
+    frame(1016, 16, 1000);
+    frame(1999, 983, 1000);
+    check(releaseCalls == 1 && sets == 1 && clockPaused, "connected recovery is delayed, without clock reacquisition");
+    frame(2000, 1, 1000);
+    check(releaseCalls == 2 && clockPaused, "second recovery attempt runs despite broken world sync");
+    failRelease = false;
+    frame(2500, 500, 1000);
+    frame(3000, 500, 1000);
+    check(releaseCalls == 3 && !clockPaused && wsync::g_broken && contains("recovered on attempt 3"),
+          "transient release failure recovers within the bounded budget");
+    frame(3016, 16, 1000);
+    check(!clockPaused && sets == 1, "recovered clock is not reacquired until reconnect");
+    wsync::reset();
+    check(!wsync::g_broken, "reconnect clears a previous fault only after the clock was released");
+    world(4000, 7200, 2000);
+    frame(4000, 984, 1000);
+    check(clockPaused && sets == 2, "new session can synchronize again after recovered release");
+    fresh();
+    world(1000, 7200, 2000);
+    frame(1000, 0, 1000);
+    failRelease = true;
+    g_cfg.worldSync = false;
+    g_myId = -1;
+    frame(1016, 16, 1000);
+    check(releaseCalls == 1 && clockPaused, "disabled and disconnected release failure enters recovery");
+    failRelease = false;
+    frame(2016, 1000, 1000);
+    check(releaseCalls == 2 && !clockPaused && wsync::g_broken,
+          "recovery still releases the clock while disabled and disconnected");
+    fresh();
+    world(1000, 7200, 2000);
+    frame(1000, 0, 1000);
+    bool accurate = true;
+    for (uint64_t now = 1010; now <= 61000; now += 10) {
+        frame(now, 10, 1000);
+        accurate = accurate && secondNow() == 7200 + static_cast<int>((now - 1000) * 60 / 2000);
+    }
+    check(accurate && sets == 1801 && clockReads == 12002 && pauseCalls == 6001,
+          "default scale: 1800 second advances per minute, exact frame targets, no 1 Hz quantization");
+    std::printf("native budget (100 simulated frames/s): SET_CLOCK_TIME=%d, PAUSE_CLOCK=%d, clock reads=%d over 60 s\n",
+                sets, pauseCalls, clockReads);
+    fresh();
+    world(1000, 7200, 2000);
+    frame(1000, 0, 1000);
+    failRelease = true;
+    wsync::unpause();
+    frame(2000, 1000, 1000);
+    frame(3000, 1000, 1000);
+    for (uint64_t now = 3100; now <= 13000; now += 100) frame(now, 100, 1000);
+    check(releaseCalls == 3 && clockPaused && wsync::g_broken && contains("restart client required"),
+          "persistent fault exhausts exactly three attempts with an explicit restart warning");
+    g_cfg.worldSync = false;
+    frame(14000, 1000, 1000);
     failRelease = false;
     wsync::reset();
+    world(15000, 7200, 2000);
+    g_cfg.worldSync = true;
+    frame(15000, 1000, 1000);
+    check(releaseCalls == 3 && sets == 1 && wsync::g_broken,
+          "disable and reconnect never renew an exhausted release budget");
     return failures ? 1 : 0;
 }
