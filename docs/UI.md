@@ -41,10 +41,10 @@ UI, and images, so `ui_kit.h` draws each string in Barlow Condensed into a textu
   command neither we nor the server have stays here with a note (`chat_unknown_send=1`: sent anyway). An older
   server lists nothing: every command we do not run goes to it, as before.
 - **Settings menu**, in the middle (`menu_key`, F2: Esc is the game's own menu): the debug panel, name tags and their
-  distance, the player list, notices, the text chat, the interface size, and the voice chat (on or off, push to talk
-  or open microphone, volume, microphone gain). Up and down choose a row, left and right or Enter change it, Esc or F2
-  close it; a pad's D-pad, A and B work too. While it is open the game gets no keyboard. A change shows at once and is
-  written to `vimp.ini` (code: `client/settings.h`).
+  distance, the player list, the in-game clock, notices, the text chat, the interface size, and the voice chat (on or
+  off, push to talk or open microphone, volume, microphone gain). Up and down choose a row, left and right or Enter
+  change it, Esc or F2 close it; a pad's D-pad, A and B work too. While it is open the game gets no keyboard. A change
+  shows at once and is written to `vimp.ini` (code: `client/settings.h`).
 
 `vimp.ini` is watched while playing: when another program changes one of the menu's keys (the launcher's Settings,
 whose *In game* section has the same rows, or an editor), the game applies it within a second and says so in a notice.
@@ -59,6 +59,7 @@ without a native that is not tested yet.
 |---|---|---|
 | `tag_range` | 150 | metres up to which tags show |
 | `players_list` | 1 | 0: no list |
+| `game_clock` | 1 | 0: no in-game clock; shows the game's effective time |
 | `players_key` | F3 | key for the list (F4 to F10 belong to larp and ViceHook; F11 is the debug panel) |
 | `notices` | 1 | 0: no notices |
 | `ui_scale` | 1 | everything bigger or smaller (0.5 to 3) |

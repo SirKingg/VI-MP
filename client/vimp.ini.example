@@ -161,6 +161,8 @@ tag_lead_ms=33
 ; The player list, top right (1/0), and the key that shows and hides it.
 players_list=1
 players_key=F3
+; The in-game clock (1/0); the server may also turn this part of the interface off.
+game_clock=1
 ; Corner notices when the connection drops or comes back, and for /car and dropped weapons (1/0). Who joins and
 ; who leaves the server is in the chat; a player going out of range is still in the list, as far.
 notices=1

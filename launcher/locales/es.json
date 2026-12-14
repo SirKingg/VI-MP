@@ -116,6 +116,7 @@
   "game.tags": "Nombres sobre los jugadores",
   "game.tag_range": "Distancia de los nombres",
   "game.players_list": "Lista de jugadores",
+  "game.game_clock": "Hora del juego",
   "game.notices": "Avisos",
   "game.chat": "Chat de texto",
   "game.ui_scale": "Tamaño de la interfaz",

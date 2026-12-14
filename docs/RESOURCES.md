@@ -240,13 +240,14 @@ complete them with Tab. VI:MP gives players no teleport or car of its own: a ser
 
 ### A server with its own interface
 
-VI:MP draws name tags, a player list, notices, a chat, a voice chip and a connection badge. A server that has its
-own turns VI:MP's off for its players with replicated convars in `server.cfg`:
+VI:MP draws name tags, a player list, notices, a chat, a voice chip, a game clock and a connection badge. A server that
+has its own turns VI:MP's off for its players with replicated convars in `server.cfg`:
 
 ```
 setr vimp_builtin_ui off      # all of them
 setr vimp_ui_chat off         # or one by one: vimp_ui_tags, vimp_ui_players, vimp_ui_notices,
-                              #                vimp_ui_chat, vimp_ui_voice, vimp_ui_badge, vimp_ui_drops
+                              #                vimp_ui_chat, vimp_ui_voice, vimp_ui_badge, vimp_ui_drops,
+                              #                vimp_ui_clock
 ```
 
 `vimp_ui_drops` is the tag over a weapon on the ground ("E: pick up"); picking it up stays. A resource that draws

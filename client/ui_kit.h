@@ -1235,6 +1235,17 @@ inline void fpsBadge(int fps) {
     text("FPS", x + u(14) + nw + u(8), y + (h - u(13) * 1.2f) / 2 + u(1), u(13), XBOLD, kMist, 1, 0, false, 100);
 }
 
+// The game's shared clock, top centre below the optional FPS badge.
+inline void gameClockBadge(const std::string& value) {
+    const float h = u(28), labelSize = u(12), size = u(18);
+    const float labelW = measure("GAME", labelSize, XBOLD, 100), valueW = plainMeasure(value, size);
+    const float w = labelW + valueW + u(32) + lean(h), x = std::round((W - w) / 2), y = u(52);
+    plate(x, y, w, h, kNight0, 0.82f);
+    rect(x, y, u(3), h, kAqua, 1);
+    text("GAME", x + u(12), y + (h - labelSize * 1.2f) / 2, labelSize, XBOLD, kAqua, 1, 0, false, 100);
+    plain(value, x + u(12) + labelW + u(8), y + (h - size * 1.25f) / 2, size, kSand, 1);
+}
+
 // A level meter, segments lit from the left: green, then amber, then red; `mark` is a tick (-1: none).
 inline void meterBar(float x, float y, float w, float h, float level, float mark = -1, float a = 1) {
     int n = std::max(6, static_cast<int>(w / std::max(1.0f, u(9))));

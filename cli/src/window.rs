@@ -698,11 +698,12 @@ fn settings_json(ctx: &Ctx) -> String {
 
 /// The client's settings the in-game menu (F2) has too, with the client's defaults. The launcher writes them
 /// to larp\mods\vimp.ini, and a running game picks the change up within a second.
-const GAME_SETTINGS: [(&str, &str); 13] = [
+const GAME_SETTINGS: [(&str, &str); 14] = [
     ("debug", "0"),
     ("tags", "1"),
     ("tag_range", "150"),
     ("players_list", "1"),
+    ("game_clock", "1"),
     ("notices", "1"),
     ("chat", "1"),
     ("ui_scale", "1"),
@@ -727,8 +728,14 @@ fn check_game_setting(key: &str, value: &str) -> Result<String, String> {
         _ => Err(format!("{key}: {v} is not a number from {lo} to {hi}")),
     };
     match key {
-        "debug" | "tags" | "players_list" | "notices" | "chat" | "voice" if v == "0" || v == "1" => Ok(v.to_string()),
-        "debug" | "tags" | "players_list" | "notices" | "chat" | "voice" => Err(format!("{key}: {v} is not 0 or 1")),
+        "debug" | "tags" | "players_list" | "game_clock" | "notices" | "chat" | "voice"
+            if v == "0" || v == "1" =>
+        {
+            Ok(v.to_string())
+        }
+        "debug" | "tags" | "players_list" | "game_clock" | "notices" | "chat" | "voice" => {
+            Err(format!("{key}: {v} is not 0 or 1"))
+        }
         "voice_mode" if v == "ptt" || v == "open" => Ok(v.to_string()),
         "voice_mode" => Err(format!("voice_mode: {v} is not ptt or open")),
         "tag_range" => range(10.0, 2000.0),
@@ -2632,6 +2639,8 @@ mod tests {
     fn game_settings_are_checked() {
         assert_eq!(check_game_setting("debug", "0"), Ok("0".into()));
         assert!(check_game_setting("debug", "yes").is_err());
+        assert_eq!(check_game_setting("game_clock", "0"), Ok("0".into()));
+        assert!(check_game_setting("game_clock", "yes").is_err());
         assert_eq!(check_game_setting("ui_scale", " 1.25 "), Ok("1.25".into()));
         assert!(check_game_setting("ui_scale", "9").is_err());
         assert_eq!(check_game_setting("voice_mode", "open"), Ok("open".into()));

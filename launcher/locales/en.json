@@ -117,6 +117,7 @@
   "game.tags": "Name tags",
   "game.tag_range": "Name tag distance",
   "game.players_list": "Player list",
+  "game.game_clock": "In-game clock",
   "game.notices": "Notices",
   "game.chat": "Text chat",
   "game.ui_scale": "Interface size",

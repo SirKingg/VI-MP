@@ -18,12 +18,15 @@
 // ui_kit.h is included at the top of vimp.cpp.
 #pragma once
 
+#include "gameclock.h"
+
 namespace ui {
 
 // ---- settings (read once, from vimp.ini or VIMP_*) --------------------------------------------------
 struct UiSettings {
     bool list = true;            // players_list=0: no list
     int listKey = VK_F3;         // players_key=F3
+    bool gameClock = true;       // game_clock=0: no in-game clock
     float tagRange = 150.0f;     // tag_range: no tag past this many metres
     bool notices = true;         // notices=0: no toasts
     float scale = 1.0f;          // ui_scale: everything bigger or smaller
@@ -32,6 +35,7 @@ struct UiSettings {
 
 void load() {
     s.list = iniString("players_list", "1") != "0";
+    s.gameClock = iniString("game_clock", "1") != "0";
     s.notices = iniString("notices", "1") != "0";
     s.tagRange = static_cast<float>(std::atof(iniString("tag_range", "150").c_str()));
     s.scale = static_cast<float>(std::atof(iniString("ui_scale", "1").c_str()));
@@ -40,9 +44,11 @@ void load() {
     std::string k = iniString("players_key", "F3");
     int fnum = (k.size() > 1 && (k[0] == 'F' || k[0] == 'f')) ? std::atoi(k.c_str() + 1) : 0;
     if (fnum >= 1 && fnum <= 24) s.listKey = VK_F1 + fnum - 1;
-    logf("ui: list %d (key F%d), tag range %.0f m, tag lead %.0f ms, notices %d, scale %.2f", (int)s.list,
-         s.listKey - VK_F1 + 1, s.tagRange, s.leadMs, (int)s.notices, s.scale);
+    logf("ui: list %d (key F%d), game clock %d, tag range %.0f m, tag lead %.0f ms, notices %d, scale %.2f", (int)s.list,
+         s.listKey - VK_F1 + 1, (int)s.gameClock, s.tagRange, s.leadMs, (int)s.notices, s.scale);
 }
+
+gameclock::Display g_gameClock;
 
 // ---- the game window and text width ---------------------------------------------------------------
 HWND g_game = nullptr;
@@ -1073,7 +1079,12 @@ int draw(Ped me, bool meValid, uint64_t now) {
         lv.quitting = g_cfg.connLostQuit;
         kit::lostBox(lv);
     }
-    if (joinScreenOpen(me, meValid, now)) drawJoinScreen(me, meValid, now);
+    const bool joining = joinScreenOpen(me, meValid, now);
+    if (!joining && !g_pauseHud && g_myId >= 0 && meValid && s.gameClock && !g_srvUi.part[serverui::kClock]) {
+        g_gameClock.update(CLOCK::GET_CLOCK_HOURS(), CLOCK::GET_CLOCK_MINUTES());
+        if (!g_gameClock.value.empty()) kit::gameClockBadge(g_gameClock.value);
+    }
+    if (joining) drawJoinScreen(me, meValid, now);
     else if (!g_pauseHud || g_link != 1) badge(now);  // a link that is not well shows under the menu too
     else liftOverMap(now);  // keeps its glide where it was
     return shown;
