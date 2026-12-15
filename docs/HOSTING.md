@@ -149,6 +149,9 @@ only the save-slot files under a folder beside `server.cfg`, then opt in:
 set vimp_base_save "base-save"
 ```
 
+To start past the prologue, the operator must provide a compatible save already past it. VI:MP does not include
+a save, and an arbitrary save does not guarantee that the prologue is skipped.
+
 The server snapshots files in its `SARC*` folders at startup (up to 64 files, 4 MiB each and 16 MiB total); it
 refuses symlinks, invalid names and oversized snapshots. It does not distribute other files or change the server's
 source save. Keep this folder under the operator's control: a server-provided save is data from that server, not a
