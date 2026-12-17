@@ -168,7 +168,9 @@ and hostname, does not follow redirects and never falls back to HTTP. Any failed
 launch. The explicit CLI options `--save` and `--new-game` bypass this preflight even when enabled.
 Because the built-in server binds TCP and UDP to the same address and port, the TLS terminator must use a separate
 public address or a port-forwarding arrangement so its public TCP port can reach the private backend TCP listener
-without binding the same local TCP socket.
+without binding the same local TCP socket. Forward UDP on the public game port to the backend UDP port separately.
+Simply placing the terminator on the same address and TCP port as the server will fail. With this client option
+enabled, the launcher skips its plain-HTTP resource prefetch; missing resources are downloaded in game instead.
 
 The launcher and `vimp play` validate the complete manifest, paths, sizes and SHA-256 hashes before copying any
 server files into VI:MP's isolated per-player data folder. The player's story-save folder is not used as the

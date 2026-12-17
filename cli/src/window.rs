@@ -54,6 +54,27 @@ fn preflight_base_save(enabled: bool, addr: &str, password: Option<&str>, cache:
     }
 }
 
+fn prefetch_route(
+    enabled: bool,
+    secure: impl FnOnce() -> Result<(), String>,
+    legacy: impl FnOnce() -> Result<(), String>,
+) -> Result<(), String> {
+    if enabled { secure() } else { legacy() }
+}
+
+fn play_command(exe: &Path, addr: &str, name: &str, known: bool, password: Option<&str>) -> Command {
+    let mut command = Command::new(exe);
+    command
+        .args(["play", addr, "--name", name])
+        .args(known.then_some("--known-server"))
+        .stdin(Stdio::null())
+        .creation_flags(CREATE_NO_WINDOW);
+    if let Some(password) = password {
+        command.env("VIMP_PASSWORD", password);
+    }
+    command
+}
+
 /// The community links in the page's footer. The page asks for one by name (`{cmd:'open', link}`); it cannot
 /// make us open any other address.
 const LINKS: [(&str, &str); 3] = [
@@ -1446,8 +1467,12 @@ impl Host {
         log: &mut Vec<String>,
     ) -> Result<(), String> {
         let inherited_password = std::env::var("VIMP_PASSWORD").ok();
-        let password = password.or(inherited_password.as_deref());
-        preflight_base_save(server_base_save, addr, password, &rescache::dir())?;
+        prefetch_route(server_base_save, || {
+            preflight_base_save(true, addr, password.or(inherited_password.as_deref()), &rescache::dir())
+        }, || self.prefetch_resources(addr, password, log))
+    }
+
+    fn prefetch_resources(&self, addr: &str, password: Option<&str>, log: &mut Vec<String>) -> Result<(), String> {
         let Some(a) = resolve(addr) else { return Ok(()) };
         self.join_progress("Checking resources", "Asking the server which resources it runs…", 0.08, log);
         let dir = rescache::dir();
@@ -2520,16 +2545,8 @@ impl Host {
                 me.notice("info", &format!("Starting the game on {addr} as {name}..."));
                 log.push("Starting vimp play…".into());
                 me.join_progress("Installing mods", &format!("Joining {label}"), 0.86, &log);
-                let mut command = Command::new(std::env::current_exe().unwrap_or_else(|_| exe_dir().join("vimp.exe")));
-                command
-                    .args(["play", &addr, "--name", &name])
-                    .args(known.then_some("--known-server"))
-                    .stdin(Stdio::null())
-                    .creation_flags(CREATE_NO_WINDOW);
-                if let Some(password) = password.as_deref() {
-                    command.env("VIMP_PASSWORD", password);
-                }
-                command.output()
+                let exe = std::env::current_exe().unwrap_or_else(|_| exe_dir().join("vimp.exe"));
+                play_command(&exe, &addr, &name, known, password.as_deref()).output()
             });
             let out = match launch {
                 Ok(out) => out,
@@ -3187,7 +3204,8 @@ mod tests {
             .unwrap();
         let expected = std::env::var("VIMP_TEST_LOCAL_SUCCESS").unwrap() == "1";
         let enabled = std::env::var("VIMP_TEST_LOCAL_ENABLED").map_or(true, |v| v == "1");
-        let result = preflight_base_save(enabled, &addr, None, &cache);
+        let password = std::env::var("VIMP_TEST_LOCAL_PASSWORD").ok();
+        let result = preflight_base_save(enabled, &addr, password.as_deref(), &cache);
         if expected {
             result.unwrap();
         } else {
@@ -3205,6 +3223,26 @@ mod tests {
         assert!(!launched);
 
         assert_eq!(launch_after_preflight(Ok(()), || 7), Ok(7));
+    }
+
+    #[test]
+    fn play_command_passes_password_in_environment_not_arguments() {
+        let command = play_command(Path::new("vimp.exe"), "localhost:7788", "test", true, Some("fixture"));
+        assert!(!command.get_args().any(|arg| arg == "--password" || arg == "fixture"));
+        assert!(command.get_envs().any(|(key, value)| key == "VIMP_PASSWORD" && value == Some("fixture".as_ref())));
+        let command = play_command(Path::new("vimp.exe"), "localhost:7788", "test", false, None);
+        assert!(!command.get_envs().any(|(key, _)| key == "VIMP_PASSWORD"));
+    }
+
+    #[test]
+    fn secure_prefetch_never_runs_plain_http_resources() {
+        let legacy_called = std::cell::Cell::new(false);
+        assert!(prefetch_route(true, || Ok(()), || { legacy_called.set(true); Ok(()) }).is_ok());
+        assert!(!legacy_called.get());
+        assert!(prefetch_route(true, || Err("failure".into()), || { legacy_called.set(true); Ok(()) }).is_err());
+        assert!(!legacy_called.get());
+        assert!(prefetch_route(false, || panic!("unexpected HTTPS preflight"), || { legacy_called.set(true); Ok(()) }).is_ok());
+        assert!(legacy_called.get());
     }
 
     #[test]
